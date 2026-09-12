@@ -233,6 +233,7 @@
     "dialog_edit_value_offset": "Offset",
     "dialog_edit_value_voltage_dc": "Tension continue",
     "dialog_edit_value_current_dc": "Courant continu",
+    "action_edit_value": "Modifier la valeur...",
     "action_snap_tolerance": "Tolérance d'aimantation...",
     "action_show_terminal_dots": "Afficher les pastilles de bornes",
     "action_wire_width": "Épaisseur des fils...",

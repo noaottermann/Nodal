@@ -1,5 +1,5 @@
 
-from PyQt5.QtCore import QSize, Qt, QTimer
+from PyQt5.QtCore import QEvent, QSize, Qt, QTimer
 from PyQt5.QtGui import QIcon, QKeySequence, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QAction,
@@ -21,6 +21,7 @@ from PyQt5.QtWidgets import (
     QStyle,
     QSizePolicy,
     QToolBar,
+    QToolButton,
     QWidget,
     QLabel,
     QVBoxLayout,
@@ -167,14 +168,7 @@ class MainWindow(QMainWindow):
         self.graph_panel.setVisible(False)
         self.graph_panel.collapse_requested.connect(lambda: self._set_graph_panel_visible(False))
 
-        self.graph_panel_container = QWidget()
-        graph_panel_layout = QVBoxLayout(self.graph_panel_container)
-        initial_graph_offset = 0
-        if hasattr(self, "simulation_bar") and self.simulation_bar is not None:
-            initial_graph_offset = max(0, int(self.simulation_bar.sizeHint().height()))
-        graph_panel_layout.setContentsMargins(0, initial_graph_offset, 0, 0)
-        graph_panel_layout.setSpacing(0)
-        graph_panel_layout.addWidget(self.graph_panel)
+        self.graph_panel_container = None
 
         # Crée le bouton Graphiques flottant
         self.graphics_button = QPushButton()
@@ -211,8 +205,26 @@ class MainWindow(QMainWindow):
         central_layout.setContentsMargins(0, 0, 0, 0)
         central_layout.setSpacing(0)
         central_layout.addWidget(self.components_panel)
-        central_layout.addWidget(self.view, 1)
-        central_layout.addWidget(self.graph_panel_container)
+
+        self.right_container = QWidget()
+        right_layout = QVBoxLayout(self.right_container)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+
+        if hasattr(self, "simulation_bar") and self.simulation_bar is not None:
+            self.simulation_bar.setParent(self.right_container)
+            right_layout.addWidget(self.simulation_bar)
+            self.simulation_bar.show()
+
+        workspace_widget = QWidget()
+        workspace_layout = QHBoxLayout(workspace_widget)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
+        workspace_layout.addWidget(self.view, 1)
+        workspace_layout.addWidget(self.graph_panel)
+        right_layout.addWidget(workspace_widget, 1)
+
+        central_layout.addWidget(self.right_container, 1)
         self.setCentralWidget(central_widget)
 
         # Ancre la barre d'outils dans la zone centrale pour suivre la géométrie du panneau et de la vue
@@ -222,11 +234,6 @@ class MainWindow(QMainWindow):
             self._update_toolbar_geometry()
             self._update_transform_actions_visibility()
 
-        if hasattr(self, "simulation_bar"):
-            self.simulation_bar.setParent(central_widget)
-            self.simulation_bar.show()
-            self._update_simulation_bar_geometry()
-        
         # Place le focus initial sur la vue du circuit plutôt que sur la barre de recherche
         self.view.setFocus()
 
@@ -256,7 +263,13 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         self._update_toolbar_geometry()
         self._sync_components_header_height()
-        self._update_simulation_bar_geometry()
+
+    def changeEvent(self, event) -> None:
+        """Gère les changements d'état de la fenêtre (plein écran, maximisation)."""
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange:
+            self._update_toolbar_geometry()
+            self._sync_components_header_height()
 
     def closeEvent(self, event) -> None:
         """Nettoie les connexions Qt lors de la fermeture."""
@@ -297,14 +310,13 @@ class MainWindow(QMainWindow):
             self.graphics_button.move(btn_x, btn_y)
             self.graphics_button.raise_()
 
-
         panel_width = 0
         if hasattr(self, "components_panel") and self.components_panel.isVisible():
             panel_width = self.components_panel.width()
 
         right_panel_width = 0
-        if hasattr(self, "graph_panel_container") and self.graph_panel.isVisible():
-            right_panel_width = self.graph_panel_container.width()
+        if hasattr(self, "graph_panel") and self.graph_panel.isVisible():
+            right_panel_width = self.graph_panel.width()
 
         x = min(panel_width, max(0, content_width - 1))
         remaining_width = content_width - x - right_panel_width
@@ -323,31 +335,8 @@ class MainWindow(QMainWindow):
         self.toolbar.raise_()
 
     def _update_simulation_bar_geometry(self) -> None:
-        """Positionne la barre de simulation en haut a droite du widget central."""
-        if not hasattr(self, "simulation_bar") or self.simulation_bar is None:
-            return
-        if self.centralWidget() is None:
-            return
-
-        central_widget = self.centralWidget()
-        bar_size = self.simulation_bar.sizeHint()
-        if bar_size.width() <= 0 or bar_size.height() <= 0:
-            return
-
-        left_offset = 0
-        if hasattr(self, "components_panel") and self.components_panel is not None:
-            left_offset = self.components_panel.width()
-
-        right_offset = 0
-        if hasattr(self, "graph_panel_container") and self.graph_panel_container is not None and self.graph_panel.isVisible():
-            right_offset = self.graph_panel_container.width()
-
-        available_width = max(0, central_widget.width() - left_offset - right_offset)
-        width = max(0, available_width)
-        x = left_offset
-        y = 0
-        self.simulation_bar.setGeometry(x, y, width, bar_size.height())
-        self.simulation_bar.raise_()
+        """La barre de simulation est gérée automatiquement par le layout QVBoxLayout."""
+        pass
 
 
     def _set_graph_panel_visible(self, visible: bool) -> None:
@@ -523,13 +512,10 @@ class MainWindow(QMainWindow):
         """Genere une icone avec le dessin du composant dans un etat donne."""
         try:
             from view.component_item import create_component_item
-            import copy
-            comp_class = component.__class__
-            # Instancie un composant temporaire pour capturer le rendu graphique
-            dummy = comp_class(9999, None, None)
-            if hasattr(dummy, "set_state"):
-                dummy.set_state(state_val)
-            item = create_component_item(dummy)
+            old_state = component.get_state() if hasattr(component, "get_state") else None
+            if hasattr(component, "set_state"):
+                component.set_state(state_val)
+            item = create_component_item(component)
             pixmap = QPixmap(52, 34)
             pixmap.fill(Qt.transparent)
             painter = QPainter(pixmap)
@@ -537,6 +523,8 @@ class MainWindow(QMainWindow):
             painter.translate(26, 17)
             item.draw_symbol(painter)
             painter.end()
+            if old_state is not None and hasattr(component, "set_state"):
+                component.set_state(old_state)
             return QIcon(pixmap)
         except Exception:
             return QIcon()
@@ -563,29 +551,31 @@ class MainWindow(QMainWindow):
         for val, label_key in state_options:
             val_str = str(val)
             label_text = Translator.tr(str(label_key))
-            btn = QPushButton(label_text, container)
+            btn = QToolButton(container)
             btn.setCheckable(True)
+            btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            btn.setText(label_text)
             icon = self._render_state_icon(component, val_str)
             if not icon.isNull():
                 btn.setIcon(icon)
-                btn.setIconSize(QSize(44, 28))
+                btn.setIconSize(QSize(48, 30))
 
             btn.setStyleSheet("""
-                QPushButton {
+                QToolButton {
                     border: 2px solid #cbd5e1;
                     border-radius: 8px;
                     background-color: #f8fafc;
                     color: #1e293b;
                     font-weight: bold;
-                    padding: 8px 12px;
-                    min-width: 85px;
-                    text-align: center;
+                    font-size: 11px;
+                    padding: 6px 10px;
+                    min-width: 75px;
                 }
-                QPushButton:hover {
+                QToolButton:hover {
                     background-color: #f1f5f9;
                     border-color: #94a3b8;
                 }
-                QPushButton:checked {
+                QToolButton:checked {
                     background-color: #e0f2fe;
                     border-color: #0284c7;
                     color: #0369a1;
@@ -613,7 +603,37 @@ class MainWindow(QMainWindow):
 
         return container, lambda: selected_state[0]
 
-    def _edit_state_only(self, component: Dipole, state_options: list[tuple[str, str]]) -> bool:
+    def _get_component_palette_id(self, component: Dipole) -> str | None:
+        """Retourne l'identifiant dans le panneau de composants pour un composant multi-etats."""
+        if isinstance(component, (VoltageSource, VoltageSourceDC, VoltageSourceAC)):
+            return "source"
+        elif isinstance(component, (CurrentSource, CurrentSourceDC, CurrentSourceAC)):
+            return "current_source"
+        elif isinstance(component, (Diode, ZenerDiode, LED)):
+            return "diode"
+        elif isinstance(component, Transistor):
+            return "transistor"
+        elif isinstance(component, (MOSFET, MOSFET_NMOS, MOSFET_PMOS)):
+            return "mosfet"
+        elif isinstance(component, OpAmp):
+            return "opamp"
+        return None
+
+    def _remember_component_state(self, component: Dipole) -> None:
+        """Mémorise le dernier état confirmé pour le composant et met à jour la palette."""
+        if not hasattr(self, "_last_confirmed_states"):
+            self._last_confirmed_states = {}
+        comp_id = self._get_component_palette_id(component)
+        if not comp_id or not hasattr(component, "get_state"):
+            return
+        state = component.get_state()
+        self._last_confirmed_states[comp_id] = state
+        if hasattr(self, "components_panel") and self.components_panel is not None:
+            self.components_panel.set_component_state_icon(comp_id, state)
+        if hasattr(self, "scene") and hasattr(self.scene, "default_component_states"):
+            self.scene.default_component_states[comp_id] = state
+
+    def _edit_state_only(self, component: Dipole, state_options: list[tuple[str, str]], item=None) -> bool:
         """Ouvre un dialogue pour modifier l'etat via des boutons illustres."""
         if not state_options:
             return False
@@ -624,13 +644,18 @@ class MainWindow(QMainWindow):
         layout.setSpacing(14)
 
         current_state = component.get_state() if hasattr(component, "get_state") else state_options[0][0]
-        state_widget, get_state = self._create_state_selector_widget(
-            component, state_options, str(current_state)
-        )
 
-        state_label = QLabel(Translator.tr("dialog_edit_value_state"), dialog)
-        state_label.setStyleSheet("font-weight: bold; font-size: 13px;")
-        layout.addWidget(state_label)
+        def on_state_toggle(state_val: str):
+            if hasattr(component, "set_state"):
+                component.set_state(state_val)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
+
+        state_widget, get_state = self._create_state_selector_widget(
+            component, state_options, str(current_state), on_change=on_state_toggle
+        )
         layout.addWidget(state_widget)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
@@ -639,10 +664,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(buttons)
 
         if dialog.exec_() != QDialog.Accepted:
+            if hasattr(component, "set_state"):
+                component.set_state(current_state)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
             return False
 
+        new_state = get_state()
         if hasattr(component, "set_state"):
-            component.set_state(get_state())
+            component.set_state(new_state)
+        self._remember_component_state(component)
         return True
 
     def _edit_value_with_optional_state(
@@ -651,6 +684,7 @@ class MainWindow(QMainWindow):
         param_key: str,
         unit: str,
         state_options: list[tuple[str, str]],
+        item=None,
     ) -> bool:
         """Ouvre un dialogue avec valeur + boutons illustres d'etat optionnel."""
         title = f"{Translator.tr('dialog_edit_value_title')} - {component.name}"
@@ -659,15 +693,20 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         layout.setSpacing(12)
 
+        current_state = component.get_state() if hasattr(component, "get_state") else (state_options[0][0] if state_options else None)
         get_state = None
         if state_options:
-            current_state = component.get_state() if hasattr(component, "get_state") else state_options[0][0]
+            def on_state_toggle(state_val: str):
+                if hasattr(component, "set_state"):
+                    component.set_state(state_val)
+                if item is not None:
+                    item.update()
+                if hasattr(self, "scene") and self.scene is not None:
+                    self.scene.update()
+
             state_widget, get_state = self._create_state_selector_widget(
-                component, state_options, str(current_state)
+                component, state_options, str(current_state), on_change=on_state_toggle
             )
-            state_label = QLabel(Translator.tr("dialog_edit_value_state"), dialog)
-            state_label.setStyleSheet("font-weight: bold; font-size: 12px;")
-            layout.addWidget(state_label)
             layout.addWidget(state_widget)
 
         form_layout = QFormLayout()
@@ -685,11 +724,27 @@ class MainWindow(QMainWindow):
         layout.addWidget(buttons)
 
         if dialog.exec_() != QDialog.Accepted:
+            if current_state is not None and hasattr(component, "set_state"):
+                component.set_state(current_state)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
             return False
 
         setattr(component, param_key, float(value_input.value()))
         if get_state is not None and hasattr(component, "set_state"):
-            component.set_state(get_state())
+            new_state = get_state()
+            component.set_state(new_state)
+            if isinstance(component, OpAmp) and "5" in str(new_state):
+                circuit = getattr(self, "model", None)
+                if circuit is not None and hasattr(circuit, "create_node"):
+                    cx, cy = getattr(component, "x", 0.0), getattr(component, "y", 0.0)
+                    if len(component.nodes) < 4 or component.nodes[3] is None:
+                        component.node_vcc_pos = circuit.create_node(cx, cy - 25.0)
+                    if len(component.nodes) < 5 or component.nodes[4] is None:
+                        component.node_vcc_neg = circuit.create_node(cx, cy + 25.0)
+            self._remember_component_state(component)
         return True
 
     def create_actions(self) -> None:
@@ -1535,7 +1590,7 @@ class MainWindow(QMainWindow):
                     self.scene.update()
             return
         if isinstance(component, (VoltageSource, CurrentSource)):
-            if self._edit_source_parameters(component):
+            if self._edit_source_parameters(component, item):
                 if hasattr(self.scene, "_push_undo_snapshot"):
                     self.scene._push_undo_snapshot()
                 item.update()
@@ -1543,7 +1598,7 @@ class MainWindow(QMainWindow):
                     self.scene.update()
             return
         if isinstance(component, Switch):
-            if self._edit_switch_parameters(component):
+            if self._edit_switch_parameters(component, item):
                 if hasattr(self.scene, "_push_undo_snapshot"):
                     self.scene._push_undo_snapshot()
                 item.update()
@@ -1556,7 +1611,7 @@ class MainWindow(QMainWindow):
             return
 
         if config is None:
-            if self._edit_state_only(component, state_options):
+            if self._edit_state_only(component, state_options, item):
                 if hasattr(self.scene, "_push_undo_snapshot"):
                     self.scene._push_undo_snapshot()
                 item.update()
@@ -1565,7 +1620,7 @@ class MainWindow(QMainWindow):
             return
 
         param_key, unit = config
-        if self._edit_value_with_optional_state(component, param_key, unit, state_options):
+        if self._edit_value_with_optional_state(component, param_key, unit, state_options, item):
             if hasattr(self.scene, "_push_undo_snapshot"):
                 self.scene._push_undo_snapshot()
             item.update()
@@ -1654,7 +1709,7 @@ class MainWindow(QMainWindow):
         component.control_dipole_id = int(control_input.currentData() or 0)
         return True
 
-    def _edit_source_parameters(self, component: Dipole) -> bool:
+    def _edit_source_parameters(self, component: Dipole, item=None) -> bool:
         """Affiche un dialogue avec boutons illustres DC/AC et champs adaptatifs."""
         if not isinstance(component, (VoltageSource, CurrentSource)):
             return False
@@ -1723,13 +1778,19 @@ class MainWindow(QMainWindow):
             form_layout.setRowVisible(3, not is_dc)
             form_layout.setRowVisible(4, not is_dc)
 
+        def on_source_state_change(state_val: str):
+            update_fields_visibility(state_val)
+            if hasattr(component, "set_state"):
+                component.set_state(state_val)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
+
         state_widget, get_state = self._create_state_selector_widget(
-            component, state_options, str(current_state), on_change=update_fields_visibility
+            component, state_options, str(current_state), on_change=on_source_state_change
         )
 
-        state_label = QLabel(Translator.tr("dialog_edit_value_state"), dialog)
-        state_label.setStyleSheet("font-weight: bold; font-size: 13px;")
-        layout.addWidget(state_label)
         layout.addWidget(state_widget)
         layout.addLayout(form_layout)
 
@@ -1742,11 +1803,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(buttons)
 
         if dialog.exec_() != QDialog.Accepted:
+            if hasattr(component, "set_state"):
+                component.set_state(current_state)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
             return False
 
         selected_state = get_state()
         if hasattr(component, "set_state"):
             component.set_state(selected_state)
+        self._remember_component_state(component)
 
         if isinstance(component, VoltageSource):
             component.dc_voltage = float(dc_input.value())
@@ -1759,7 +1827,7 @@ class MainWindow(QMainWindow):
         component.offset = float(offset_input.value())
         return True
 
-    def _edit_switch_parameters(self, component: Dipole) -> bool:
+    def _edit_switch_parameters(self, component: Dipole, item=None) -> bool:
         """Affiche un dialogue pour regler l'etat et les resistances du switch."""
         if not isinstance(component, Switch):
             return False
@@ -1768,17 +1836,25 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         layout = QVBoxLayout(dialog)
-        form_layout = QFormLayout()
+        layout.setSpacing(14)
 
-        state_input = QComboBox(dialog)
-        for value, label in component.get_state_options():
-            state_input.addItem(Translator.tr(str(label)), value)
-        current_state = component.get_state()
-        if current_state is not None:
-            idx = state_input.findData(str(current_state))
-            if idx >= 0:
-                state_input.setCurrentIndex(idx)
-        form_layout.addRow(Translator.tr("dialog_edit_value_state"), state_input)
+        current_state = component.get_state() if hasattr(component, "get_state") else "open"
+        state_options = component.get_state_options()
+
+        def on_switch_state_change(state_val: str):
+            if hasattr(component, "set_state"):
+                component.set_state(state_val)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
+
+        state_widget, get_state = self._create_state_selector_widget(
+            component, state_options, str(current_state), on_change=on_switch_state_change
+        )
+        layout.addWidget(state_widget)
+
+        form_layout = QFormLayout()
 
         closed_input = QDoubleSpinBox(dialog)
         min_value, max_value = self._dialog_double_limits(0.0, 1e12)
@@ -1812,9 +1888,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(buttons)
 
         if dialog.exec_() != QDialog.Accepted:
+            if hasattr(component, "set_state"):
+                component.set_state(current_state)
+            if item is not None:
+                item.update()
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
             return False
 
-        component.set_state(str(state_input.currentData()))
+        selected_state = get_state()
+        if hasattr(component, "set_state"):
+            component.set_state(selected_state)
+
         component.resistance_closed = float(closed_input.value())
         component.resistance_open = float(open_input.value())
         return True

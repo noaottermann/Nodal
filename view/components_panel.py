@@ -125,10 +125,6 @@ class ComponentsPanel(QWidget):
 		self.components_list.itemClicked.connect(self._on_component_clicked)
 		self.components_list.tool_requested.connect(self.tool_selected.emit)
 
-		self._app = QApplication.instance()
-		if self._app is not None:
-			self._app.installEventFilter(self)
-
 		if self.category_list.count() > 0:
 			self.category_list.setCurrentRow(0)
 
@@ -165,21 +161,10 @@ class ComponentsPanel(QWidget):
 			else:
 				self._apply_search_filter("")
 
-
 	def resizeEvent(self, event: object) -> None:
 		"""Reagit aux redimensionnements pour ajuster la liste des categories."""
 		super().resizeEvent(event)
 		self._sync_category_item_widths()
-
-	def closeEvent(self, event: object) -> None:
-		"""Nettoie les filtres d'evenements Qt."""
-		if self._app is not None:
-			self._app.removeEventFilter(self)
-		super().closeEvent(event)
-
-	def eventFilter(self, watched: object, event: object) -> bool:
-		"""Laisse la selection active meme si l'utilisateur clique hors du panneau."""
-		return super().eventFilter(watched, event)
 
 	def _clear_component_selection(self) -> None:
 		"""Reinitialise la selection des composants."""
@@ -447,11 +432,6 @@ class ComponentsPanel(QWidget):
 				{
 					"id": "diode",
 					"label_key": "components_item_diode",
-					"icon": "components/diode.png",
-				},
-				{
-					"id": "zener_diode",
-					"label_key": "components_item_zener_diode",
 					"icon": "components/diode.png",
 				},
 				{

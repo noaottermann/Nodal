@@ -1081,7 +1081,7 @@ class Transistor(Component):
         return self.transistor_type
 
     def get_state_options(self) -> list[tuple[str, str]]:
-        return [("NPN", "NPN"), ("PNP", "PNP")]
+        return [("NPN", "transistor_state_npn"), ("PNP", "transistor_state_pnp")]
 
     def set_state(self, value: str) -> None:
         self.transistor_type = "PNP" if str(value).upper() == "PNP" else "NPN"

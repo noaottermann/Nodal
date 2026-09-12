@@ -233,6 +233,7 @@
     "dialog_edit_value_offset": "Offset",
     "dialog_edit_value_voltage_dc": "DC Voltage",
     "dialog_edit_value_current_dc": "DC Current",
+    "action_edit_value": "Edit Value...",
     "action_snap_tolerance": "Snap Tolerance...",
     "action_show_terminal_dots": "Show Terminal Connection Dots",
     "action_wire_width": "Wire Thickness...",

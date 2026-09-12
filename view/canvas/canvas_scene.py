@@ -312,6 +312,7 @@ class CircuitScene(QGraphicsScene):
         self.show_voltage_arrows = True
         self.show_current_arrows = True
         self._wire_current_cache: dict[int, float] = {}
+        self.default_component_states: dict[str, str] = {}
 
         # Etat d'annulation (stocke des instantanes complets du circuit avant edition)
         self._undo_stack: list[dict] = []
@@ -1426,6 +1427,10 @@ class CircuitScene(QGraphicsScene):
         mgr = EditingManager(self.model)
         component = mgr.create_component_by_tool(tool_type, x, y)
         if component is not None:
+            if hasattr(self, "default_component_states") and tool_type in self.default_component_states:
+                def_state = self.default_component_states[tool_type]
+                if hasattr(component, "set_state"):
+                    component.set_state(def_state)
             item = create_component_item(component)
             self.addItem(item)
 
@@ -2186,10 +2191,16 @@ class CircuitScene(QGraphicsScene):
                 continue
             # Supprime du modele
             if hasattr(item, 'component'):
-                if item.component.node_a is not None:
-                    candidate_nodes.append(item.component.node_a)
-                if item.component.node_b is not None:
-                    candidate_nodes.append(item.component.node_b)
+                comp_nodes = getattr(item.component, "nodes", None)
+                if comp_nodes:
+                    for n in comp_nodes:
+                        if n is not None:
+                            candidate_nodes.append(n)
+                else:
+                    if getattr(item.component, "node_a", None) is not None:
+                        candidate_nodes.append(item.component.node_a)
+                    if getattr(item.component, "node_b", None) is not None:
+                        candidate_nodes.append(item.component.node_b)
                 dipole_id = item.component.id
                 self.model.remove_dipole(dipole_id)
             elif isinstance(item, WireItem):

@@ -1,7 +1,7 @@
 import math
 
 from PyQt5.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer
-from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QGraphicsItem, QStyle
 
 from utils.translator import Translator
@@ -810,18 +810,18 @@ class TransistorItem(ComponentItem):
         painter.drawLine(-8, -6, 15, -25)
         painter.drawLine(-8, 6, 15, 25)
 
-        # Flèche émetteur symétrique et alignée sur la diagonale
+        # Flèche émetteur symétrique et alignée sur la diagonale (strictement à l'intérieur du cercle r=16)
         is_pnp = str(getattr(self.component, "transistor_type", "NPN")).upper() == "PNP"
         if not is_pnp:
             # Flèche sortante NPN (vers l'émetteur en bas à droite)
-            tip_x, tip_y = 5.8, 17.4
-            painter.drawLine(QPointF(tip_x, tip_y), QPointF(3.44, 12.43))
-            painter.drawLine(QPointF(tip_x, tip_y), QPointF(0.48, 16.02))
+            tip = QPointF(0.74, 13.22)
+            painter.drawLine(tip, QPointF(-5.03, 12.35))
+            painter.drawLine(tip, QPointF(-1.20, 7.72))
         else:
             # Flèche entrante PNP (vers la base en haut à gauche)
-            tip_x, tip_y = 1.2, 13.6
-            painter.drawLine(QPointF(tip_x, tip_y), QPointF(3.56, 18.57))
-            painter.drawLine(QPointF(tip_x, tip_y), QPointF(6.52, 14.98))
+            tip = QPointF(-3.86, 9.42)
+            painter.drawLine(tip, QPointF(-1.92, 14.92))
+            painter.drawLine(tip, QPointF(1.91, 10.29))
 
     def get_value_text(self) -> str:
         t_type = getattr(self.component, "transistor_type", "NPN")
@@ -890,15 +890,15 @@ class ComparatorItem(ComponentItem):
         painter.drawLine(-30, 12, -20, 12)
         painter.drawLine(20, 0, 30, 0)
 
-        # Symbole d'hystérésis Schmitt standard IEEE (double palier et transitions nettes)
+        # Symbole d'hystérésis Schmitt standard IEEE centré dans le triangle (x centré autour de -5.0)
         painter.setPen(self._pen_light())
         hys = QPainterPath()
-        hys.moveTo(-6.0, -4.5)
-        hys.lineTo(3.0, -4.5)
-        hys.lineTo(3.0, 4.5)
-        hys.moveTo(6.0, 4.5)
-        hys.lineTo(-3.0, 4.5)
-        hys.lineTo(-3.0, -4.5)
+        hys.moveTo(-11.0, -4.5)
+        hys.lineTo(-2.0, -4.5)
+        hys.lineTo(-2.0, 4.5)
+        hys.moveTo(1.0, 4.5)
+        hys.lineTo(-8.0, 4.5)
+        hys.lineTo(-8.0, -4.5)
         painter.drawPath(hys)
 
     def get_value_text(self) -> str:
@@ -1053,15 +1053,21 @@ class VoltmeterItem(ComponentItem):
         painter.drawLine(-30, 0, -int(STANDARD_CIRCLE_RADIUS), 0)
         painter.drawLine(int(STANDARD_CIRCLE_RADIUS), 0, 30, 0)
 
-        painter.setFont(QFont("Arial", 11, QFont.Bold))
-        painter.drawText(QRectF(-STANDARD_CIRCLE_RADIUS, -STANDARD_CIRCLE_RADIUS - 1.0, 2.0 * STANDARD_CIRCLE_RADIUS, 2.0 * STANDARD_CIRCLE_RADIUS), Qt.AlignCenter, "V")
+        # Lettre V tracée vectoriellement (évite tout décalage typographique)
+        letter_pen = QPen(self._pen())
+        letter_pen.setWidthF(1.8)
+        letter_pen.setCapStyle(Qt.RoundCap)
+        letter_pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(letter_pen)
+        painter.drawLine(QPointF(-5.0, -6.5), QPointF(0.0, 6.5))
+        painter.drawLine(QPointF(0.0, 6.5), QPointF(5.0, -6.5))
 
-        # Cadran numérique LCD affichant la tension mesurée
+        # Cadran numérique LCD sobre noir et blanc avec contour fin
         v = float(getattr(self.component, "voltage", 0.0))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#0f172a"))
-        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 3.0, 3.0)
-        painter.setPen(QColor("#38bdf8"))
+        painter.setPen(QPen(QColor("#334155"), 1.0))
+        painter.setBrush(QBrush(QColor("#f8fafc")))
+        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 2.0, 2.0)
+        painter.setPen(QColor("#0f172a"))
         painter.setFont(QFont("Courier New", 7, QFont.Bold))
         txt = f"{v:+.2f}V" if abs(v) < 1000 else f"{v:+.1f}V"
         painter.drawText(QRectF(-24.0, 18.0, 48.0, 14.0), Qt.AlignCenter, txt)
@@ -1082,15 +1088,22 @@ class AmmeterItem(ComponentItem):
         painter.drawLine(-30, 0, -int(STANDARD_CIRCLE_RADIUS), 0)
         painter.drawLine(int(STANDARD_CIRCLE_RADIUS), 0, 30, 0)
 
-        painter.setFont(QFont("Arial", 11, QFont.Bold))
-        painter.drawText(QRectF(-STANDARD_CIRCLE_RADIUS, -STANDARD_CIRCLE_RADIUS - 1.0, 2.0 * STANDARD_CIRCLE_RADIUS, 2.0 * STANDARD_CIRCLE_RADIUS), Qt.AlignCenter, "A")
+        # Lettre A tracée vectoriellement (évite tout décalage typographique)
+        letter_pen = QPen(self._pen())
+        letter_pen.setWidthF(1.8)
+        letter_pen.setCapStyle(Qt.RoundCap)
+        letter_pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(letter_pen)
+        painter.drawLine(QPointF(0.0, -6.5), QPointF(-5.0, 6.5))
+        painter.drawLine(QPointF(0.0, -6.5), QPointF(5.0, 6.5))
+        painter.drawLine(QPointF(-2.6, 1.5), QPointF(2.6, 1.5))
 
-        # Cadran numérique LCD affichant le courant mesuré
+        # Cadran numérique LCD sobre noir et blanc avec contour fin
         i = float(getattr(self.component, "current", 0.0))
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#0f172a"))
-        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 3.0, 3.0)
-        painter.setPen(QColor("#4ade80"))
+        painter.setPen(QPen(QColor("#334155"), 1.0))
+        painter.setBrush(QBrush(QColor("#f8fafc")))
+        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 2.0, 2.0)
+        painter.setPen(QColor("#0f172a"))
         painter.setFont(QFont("Courier New", 7, QFont.Bold))
         if abs(i) < 1e-3 and abs(i) > 0:
             txt = f"{i*1e6:+.0f}µA"
