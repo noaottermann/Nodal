@@ -510,24 +510,27 @@ class MainWindow(QMainWindow):
 
     def _render_state_icon(self, component: Dipole, state_val: str) -> QIcon:
         """Genere une icone avec le dessin du composant dans un etat donne."""
+        old_state = component.get_state() if hasattr(component, "get_state") else None
         try:
             from view.component_item import create_component_item
-            old_state = component.get_state() if hasattr(component, "get_state") else None
             if hasattr(component, "set_state"):
                 component.set_state(state_val)
             item = create_component_item(component)
             pixmap = QPixmap(52, 34)
             pixmap.fill(Qt.transparent)
             painter = QPainter(pixmap)
-            painter.setRenderHint(QPainter.Antialiasing)
-            painter.translate(26, 17)
-            item.draw_symbol(painter)
-            painter.end()
-            if old_state is not None and hasattr(component, "set_state"):
-                component.set_state(old_state)
+            try:
+                painter.setRenderHint(QPainter.Antialiasing)
+                painter.translate(26, 17)
+                item.draw_symbol(painter)
+            finally:
+                painter.end()
             return QIcon(pixmap)
         except Exception:
             return QIcon()
+        finally:
+            if old_state is not None and hasattr(component, "set_state"):
+                component.set_state(old_state)
 
     def _create_state_selector_widget(
         self,
@@ -545,7 +548,13 @@ class MainWindow(QMainWindow):
         button_group = QButtonGroup(container)
         button_group.setExclusive(True)
 
-        selected_state = [str(initial_state)]
+        canonical_initial = str(initial_state)
+        for val, _ in state_options:
+            if str(val).strip().lower() == str(initial_state).strip().lower():
+                canonical_initial = str(val)
+                break
+
+        selected_state = [canonical_initial]
         buttons = []
 
         for val, label_key in state_options:
@@ -582,7 +591,7 @@ class MainWindow(QMainWindow):
                 }
             """)
 
-            if val_str == str(initial_state):
+            if val_str.strip().lower() == canonical_initial.strip().lower():
                 btn.setChecked(True)
 
             def make_handler(state_value=val_str):
@@ -1768,15 +1777,20 @@ class MainWindow(QMainWindow):
         form_layout.addRow(f"{Translator.tr('dialog_edit_value_phase')} (deg)", phase_input)
         form_layout.addRow(f"{Translator.tr('dialog_edit_value_offset')} ({unit})", offset_input)
 
-        def update_fields_visibility(state_val: str):
-            is_dc = (state_val.lower() == "dc")
-            # DC row is index 0
-            form_layout.setRowVisible(0, is_dc)
-            # AC rows are indices 1, 2, 3, 4
-            form_layout.setRowVisible(1, not is_dc)
-            form_layout.setRowVisible(2, not is_dc)
-            form_layout.setRowVisible(3, not is_dc)
-            form_layout.setRowVisible(4, not is_dc)
+        ac_widgets = [amplitude_input, frequency_input, phase_input, offset_input]
+
+        def _set_row_visible(field_widget: QWidget, visible: bool) -> None:
+            field_widget.setVisible(visible)
+            lbl = form_layout.labelForField(field_widget)
+            if lbl is not None:
+                lbl.setVisible(visible)
+
+        def update_fields_visibility(state_val: str) -> None:
+            is_dc = (str(state_val).strip().lower() == "dc")
+            _set_row_visible(dc_input, is_dc)
+            for w in ac_widgets:
+                _set_row_visible(w, not is_dc)
+            dialog.adjustSize()
 
         def on_source_state_change(state_val: str):
             update_fields_visibility(state_val)

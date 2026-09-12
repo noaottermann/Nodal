@@ -130,3 +130,114 @@ def test_update_dependent_source_current_fixed():
 
     # I_control = -2A, Gain = 3.0 -> I_cccs = -6.0 A
     assert val == -6.0
+
+
+def test_voltage_source_edit_dialog_no_crash(qapp):
+    """Vérifie que la boîte de dialogue Edit Value pour VoltageSource ne crashe pas et commute bien les états."""
+    from PyQt5.QtWidgets import QDialog, QToolButton, QDoubleSpinBox
+    from model.components import VoltageSource
+    from view.main_window.main_window import MainWindow
+
+    win = MainWindow()
+    vs = VoltageSource(1, None, None, dc_voltage=5.0, amplitude=10.0, frequency=50.0)
+
+    # Simuler l'acceptation du dialogue en changeant l'état vers AC
+    def custom_exec(dlg):
+        buttons = dlg.findChildren(QToolButton)
+        assert len(buttons) >= 2
+        # Bouton 0 = DC, Bouton 1 = AC
+        spinboxes = dlg.findChildren(QDoubleSpinBox)
+        # DC spinbox visible, AC spinboxes masquées
+        dc_spin = spinboxes[0]
+        amp_spin = spinboxes[1]
+        assert not dc_spin.isHidden()
+        assert amp_spin.isHidden()
+
+        # Commuter vers AC
+        buttons[1].setChecked(True)
+        assert dc_spin.isHidden()
+        assert not amp_spin.isHidden()
+
+        # Modifier l'amplitude
+        amp_spin.setValue(12.5)
+        return QDialog.Accepted
+
+    original_exec = QDialog.exec_
+    try:
+        QDialog.exec_ = custom_exec
+        result = win._edit_source_parameters(vs)
+        assert result is True
+        assert vs.get_state() == "ac"
+        assert vs.amplitude == 12.5
+    finally:
+        QDialog.exec_ = original_exec
+
+
+def test_voltage_source_edit_dialog_cancel_restores_state(qapp):
+    """Vérifie que l'annulation du dialogue restaure l'état d'origine du composant."""
+    from PyQt5.QtWidgets import QDialog, QToolButton
+    from model.components import VoltageSource
+    from view.main_window.main_window import MainWindow
+
+    win = MainWindow()
+    vs = VoltageSource(1, None, None, dc_voltage=5.0)
+    assert vs.get_state() == "dc"
+
+    def custom_exec(dlg):
+        buttons = dlg.findChildren(QToolButton)
+        buttons[1].setChecked(True)  # Passe temporairement en AC
+        return QDialog.Rejected
+
+    original_exec = QDialog.exec_
+    try:
+        QDialog.exec_ = custom_exec
+        result = win._edit_source_parameters(vs)
+        assert result is False
+        assert vs.get_state() == "dc"
+    finally:
+        QDialog.exec_ = original_exec
+
+
+def test_current_source_edit_dialog_no_crash(qapp):
+    """Vérifie que la boîte de dialogue Edit Value pour CurrentSource fonctionne également sans crash."""
+    from PyQt5.QtWidgets import QDialog, QToolButton, QDoubleSpinBox
+    from model.components import CurrentSource
+    from view.main_window.main_window import MainWindow
+
+    win = MainWindow()
+    cs = CurrentSource(1, None, None, dc_current=1.0)
+
+    def custom_exec(dlg):
+        buttons = dlg.findChildren(QToolButton)
+        buttons[1].setChecked(True)  # AC
+        spinboxes = dlg.findChildren(QDoubleSpinBox)
+        spinboxes[1].setValue(3.14)
+        return QDialog.Accepted
+
+    original_exec = QDialog.exec_
+    try:
+        QDialog.exec_ = custom_exec
+        result = win._edit_source_parameters(cs)
+        assert result is True
+        assert cs.get_state() == "ac"
+        assert cs.amplitude == 3.14
+    finally:
+        QDialog.exec_ = original_exec
+
+
+def test_component_dialogs_state_translation_and_case(qapp):
+    """Vérifie que EditStateDialog et EditValueDialog traduisent les états et gèrent la casse."""
+    from model.components import VoltageSource
+    from view.dialogs.component_dialogs import EditStateDialog, EditValueDialog
+
+    vs = VoltageSource(1, None, None, state="DC")
+    dlg_state = EditStateDialog(vs)
+    assert dlg_state.state_input.count() == 2
+    assert dlg_state.state_input.currentText() in ("DC", "source_state_dc")
+    assert dlg_state.get_selected_state() == "dc"
+
+    dlg_val = EditValueDialog(vs, current_value=5.0, unit="V")
+    assert dlg_val.state_input is not None
+    assert dlg_val.state_input.count() == 2
+    assert dlg_val.get_state() == "dc"
+

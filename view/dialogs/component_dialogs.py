@@ -35,8 +35,14 @@ class EditStateDialog(QDialog):
 
         self.state_input = QComboBox(self)
         for val, label in self.component.get_state_options():
-            self.state_input.addItem(label, val)
+            self.state_input.addItem(Translator.tr(str(label)), val)
         idx = self.state_input.findData(self.component.get_state())
+        if idx == -1 and hasattr(self.component, "get_state"):
+            comp_st = str(self.component.get_state() or "").strip().lower()
+            for i in range(self.state_input.count()):
+                if str(self.state_input.itemData(i)).strip().lower() == comp_st:
+                    idx = i
+                    break
         if idx != -1:
             self.state_input.setCurrentIndex(idx)
         form_layout.addRow(Translator.tr("dialog_edit_value_state"), self.state_input)
@@ -79,8 +85,14 @@ class EditValueDialog(QDialog):
         if hasattr(self.component, "get_state_options") and self.component.get_state_options():
             self.state_input = QComboBox(self)
             for val, label in self.component.get_state_options():
-                self.state_input.addItem(label, val)
+                self.state_input.addItem(Translator.tr(str(label)), val)
             idx = self.state_input.findData(self.component.get_state())
+            if idx == -1 and hasattr(self.component, "get_state"):
+                comp_st = str(self.component.get_state() or "").strip().lower()
+                for i in range(self.state_input.count()):
+                    if str(self.state_input.itemData(i)).strip().lower() == comp_st:
+                        idx = i
+                        break
             if idx != -1:
                 self.state_input.setCurrentIndex(idx)
             form_layout.addRow(Translator.tr("dialog_edit_value_state"), self.state_input)
