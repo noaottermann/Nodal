@@ -219,4 +219,27 @@ def test_instruments_readout_and_voltage_arrow_option(qapp):
     vm_item.paint(painter, opt)
     am_item.paint(painter, opt)
     painter.end()
+
+    # Par défaut en mode "hover", et basculable vers "always"
+    assert win.scene.meter_label_mode == "hover"
+    assert win.custom_actions["meter_label_hover"].isChecked() is True
+    assert vm_item.acceptHoverEvents() is True
+    assert am_item.acceptHoverEvents() is True
+    win.set_meter_label_mode("always")
+    assert win.scene.meter_label_mode == "always"
+
+    # Le bouton Edit Value doit être masqué pour les composants non modifiables (Ground, Voltmeter, Ammeter)
+    win.scene.clearSelection()
+    vm_item.setSelected(True)
+    win._update_transform_actions_visibility()
+    assert win.toolbar_edit_value_action.isVisible() is False
+    assert win.custom_actions["action_edit_value"].isVisible() is False
+
+    # Les icônes d'état d'un OpAmp doivent avoir la grande taille (72x60)
+    op = OpAmp(10, None, None, None)
+    container, _ = win._create_state_selector_widget(op, op.get_state_options(), "opamp_state_3")
+    for btn in container.findChildren(QToolButton):
+        assert btn.iconSize().width() >= 72
+        assert btn.iconSize().height() >= 60
+
     win.close()

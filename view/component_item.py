@@ -1050,6 +1050,10 @@ class GroundItem(ComponentItem):
 class VoltmeterItem(ComponentItem):
     """Item graphique pour un voltmètre."""
 
+    def __init__(self, component_model) -> None:
+        super().__init__(component_model)
+        self.setAcceptHoverEvents(True)
+
     def boundingRect(self) -> QRectF:
         """Inclut l'affichage de mesure inférieur dans la zone interactive."""
         margin = 5
@@ -1089,7 +1093,7 @@ class VoltmeterItem(ComponentItem):
             else:
                 txt = f"{v:.3g} V"
             painter.setPen(QColor("#181818"))
-            painter.setFont(QFont("Arial", 8, QFont.Bold))
+            painter.setFont(QFont("Arial", 8, QFont.Normal))
             painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)
 
     def get_value_text(self) -> str:
@@ -1098,6 +1102,10 @@ class VoltmeterItem(ComponentItem):
 
 class AmmeterItem(ComponentItem):
     """Item graphique pour un ampèremètre."""
+
+    def __init__(self, component_model) -> None:
+        super().__init__(component_model)
+        self.setAcceptHoverEvents(True)
 
     def boundingRect(self) -> QRectF:
         """Inclut l'affichage de mesure inférieur dans la zone interactive."""
@@ -1141,7 +1149,7 @@ class AmmeterItem(ComponentItem):
             else:
                 txt = f"{i:.3g} A"
             painter.setPen(QColor("#181818"))
-            painter.setFont(QFont("Arial", 8, QFont.Bold))
+            painter.setFont(QFont("Arial", 8, QFont.Normal))
             painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)
 
     def get_value_text(self) -> str:

@@ -3,6 +3,7 @@ from PyQt5.QtCore import QEvent, QSize, Qt, QTimer
 from PyQt5.QtGui import QIcon, QKeySequence, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QAction,
+    QActionGroup,
     QApplication,
     QButtonGroup,
     QComboBox,
@@ -413,14 +414,18 @@ class MainWindow(QMainWindow):
         if hasattr(self, "toolbar_duplicate_action") and self.toolbar_duplicate_action is not None:
             self.toolbar_duplicate_action.setVisible(has_selection)
 
+        has_editable_single = (
+            len(dipole_items) == 1 and self._is_component_editable(dipole_items[0].component)
+        )
+
         if "action_edit_value" in self.custom_actions:
-            self.custom_actions["action_edit_value"].setVisible(has_dipole)
-            self.custom_actions["action_edit_value"].setEnabled(has_single_dipole)
+            self.custom_actions["action_edit_value"].setVisible(has_editable_single)
+            self.custom_actions["action_edit_value"].setEnabled(has_editable_single)
         if hasattr(self, "toolbar_edit_value_action") and self.toolbar_edit_value_action is not None:
-            self.toolbar_edit_value_action.setVisible(has_dipole)
-            self.toolbar_edit_value_action.setEnabled(has_single_dipole)
+            self.toolbar_edit_value_action.setVisible(has_editable_single)
+            self.toolbar_edit_value_action.setEnabled(has_editable_single)
         if hasattr(self, "toolbar_edit_value_separator_left") and self.toolbar_edit_value_separator_left is not None:
-            self.toolbar_edit_value_separator_left.setVisible(has_dipole)
+            self.toolbar_edit_value_separator_left.setVisible(has_editable_single)
 
         if "action_lock" in self.custom_actions:
             self.custom_actions["action_lock"].setVisible(has_selection)
@@ -460,6 +465,25 @@ class MainWindow(QMainWindow):
             item for item in selected_items
             if hasattr(item, "component") and isinstance(item.component, (Component, Dipole))
         ]
+
+    def _is_component_editable(self, component: object) -> bool:
+        """Indique si un composant possede une valeur ou un etat modifiable."""
+        if isinstance(
+            component,
+            (
+                VoltageControlledCurrentSource,
+                CurrentControlledCurrentSource,
+                VoltageControlledVoltageSource,
+                CurrentControlledVoltageSource,
+                VoltageSource,
+                CurrentSource,
+                Switch,
+            ),
+        ):
+            return True
+        if self._get_edit_value_config(component) is not None:
+            return True
+        return bool(self._get_component_state_options(component))
 
     def _get_edit_value_config(self, component: any) -> tuple[str, str] | None:
         """Retourne la cle parametre et l'unite principale pour un composant."""
@@ -509,19 +533,25 @@ class MainWindow(QMainWindow):
         return [(str(value), str(label)) for value, label in options]
 
     def _render_state_icon(self, component: Dipole, state_val: str) -> QIcon:
-        """Genere une icone avec le dessin du composant dans un etat donne."""
+        """Genere une icone avec le dessin complet du composant dans un etat donne."""
         old_state = component.get_state() if hasattr(component, "get_state") else None
         try:
             from view.component_item import create_component_item
             if hasattr(component, "set_state"):
                 component.set_state(state_val)
             item = create_component_item(component)
-            pixmap = QPixmap(52, 34)
+            w, h = 72, 60
+            pixmap = QPixmap(w, h)
             pixmap.fill(Qt.transparent)
             painter = QPainter(pixmap)
             try:
                 painter.setRenderHint(QPainter.Antialiasing)
-                painter.translate(26, 17)
+                rect = item.boundingRect()
+                bw = max(1.0, rect.width())
+                bh = max(1.0, rect.height())
+                scale = min((w - 8) / bw, (h - 8) / bh, 1.0)
+                painter.translate(w / 2.0, h / 2.0)
+                painter.scale(scale, scale)
                 item.draw_symbol(painter)
             finally:
                 painter.end()
@@ -572,16 +602,16 @@ class MainWindow(QMainWindow):
             icon = self._render_state_icon(component, val_str)
             if not icon.isNull():
                 btn.setIcon(icon)
-                btn.setIconSize(QSize(52, 34))
+                btn.setIconSize(QSize(72, 60))
 
             btn.setStyleSheet("""
                 QToolButton {
                     border: 2px solid #cbd5e1;
                     border-radius: 8px;
                     background-color: #f8fafc;
-                    padding: 6px 12px;
-                    min-width: 75px;
-                    min-height: 44px;
+                    padding: 6px 10px;
+                    min-width: 84px;
+                    min-height: 64px;
                 }
                 QToolButton:hover {
                     background-color: #f1f5f9;
@@ -933,6 +963,15 @@ class MainWindow(QMainWindow):
         self.custom_actions["action_show_instrument_voltage_arrows"].setCheckable(True)
         self.custom_actions["action_show_instrument_voltage_arrows"].setChecked(False)
 
+        self._make_action("meter_label_hover", None, lambda: self.set_meter_label_mode("hover"))
+        self._make_action("meter_label_always", None, lambda: self.set_meter_label_mode("always"))
+        self.meter_label_group = QActionGroup(self)
+        self.meter_label_group.setExclusive(True)
+        for key in ("meter_label_hover", "meter_label_always"):
+            self.custom_actions[key].setCheckable(True)
+            self.meter_label_group.addAction(self.custom_actions[key])
+        self.custom_actions["meter_label_hover"].setChecked(True)
+
         self._make_action("action_center_select", None, self.on_center_selection)
         self._make_action("action_reset_zoom", None, self.on_reset_zoom)
         self._make_action("action_fullscreen", None, self.on_toggle_fullscreen)
@@ -1153,6 +1192,9 @@ class MainWindow(QMainWindow):
         self.menu_view.addAction(self.custom_actions["action_show_nodes"])
         self.menu_view.addAction(self.custom_actions["action_show_wire_dir"])
         self.menu_view.addAction(self.custom_actions["action_show_instrument_voltage_arrows"])
+        self.menu_meter_label_mode = self.menu_view.addMenu('')
+        self.menu_meter_label_mode.addAction(self.custom_actions["meter_label_hover"])
+        self.menu_meter_label_mode.addAction(self.custom_actions["meter_label_always"])
         self.menu_view.addSeparator()
 
         self.menu_theme = self.menu_view.addMenu('')
@@ -1539,6 +1581,8 @@ class MainWindow(QMainWindow):
         self.menu_colors.setTitle(Translator.tr("menu_colors"))
         self.menu_lang.setTitle(Translator.tr("action_language"))
         self.menu_theme.setTitle(Translator.tr("menu_theme"))
+        if hasattr(self, "menu_meter_label_mode") and self.menu_meter_label_mode is not None:
+            self.menu_meter_label_mode.setTitle(Translator.tr("action_meter_label_mode"))
 
     def _retranslate_actions(self) -> None:
         """Met a jour les libelles des actions Qt."""
@@ -1693,7 +1737,6 @@ class MainWindow(QMainWindow):
             return
         config = self._get_edit_value_config(component)
         if config is None and not state_options:
-            QMessageBox.information(self, Translator.tr("action_edit_value"), Translator.tr("dialog_edit_value_unsupported"))
             return
 
         if config is None:

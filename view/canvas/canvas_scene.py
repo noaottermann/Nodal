@@ -326,7 +326,7 @@ class CircuitScene(QGraphicsScene):
         self.nodes_visible = True
         self.show_voltage_arrows = True
         self.show_instrument_voltage_arrows = False
-        self.meter_label_mode = "always"
+        self.meter_label_mode = "hover"
         self.show_current_arrows = True
         self._wire_current_cache: dict[int, float] = {}
         self.default_component_states: dict[str, str] = {}
