@@ -18,16 +18,30 @@ from PyQt5.QtWidgets import (
 from model.components import (
     Ammeter,
     Capacitor,
+    Comparator,
     CurrentControlledCurrentSource,
     CurrentControlledVoltageSource,
     CurrentSource,
     CurrentSourceAC,
     CurrentSourceDC,
     Diode,
+    Fuse,
     Ground,
     Inductor,
     LED,
+    LogicGate,
+    LogicGateAND,
+    LogicGateNAND,
+    LogicGateNOR,
+    LogicGateNOT,
+    LogicGateOR,
+    LogicGateXOR,
+    MOSFET,
+    MOSFET_NMOS,
+    MOSFET_PMOS,
     OpAmp,
+    Potentiometer,
+    PulseVoltageSource,
     Resistor,
     Switch,
     Transformer,
@@ -38,6 +52,7 @@ from model.components import (
     VoltageSource,
     VoltageSourceAC,
     VoltageSourceDC,
+    ZenerDiode,
 )
 from view.component_item import ComponentItem, create_component_item
 from view.wire_item import WireItem
@@ -310,6 +325,8 @@ class CircuitScene(QGraphicsScene):
         self.snap_enabled = True
         self.nodes_visible = True
         self.show_voltage_arrows = True
+        self.show_instrument_voltage_arrows = False
+        self.meter_label_mode = "always"
         self.show_current_arrows = True
         self._wire_current_cache: dict[int, float] = {}
         self.default_component_states: dict[str, str] = {}
@@ -320,9 +337,11 @@ class CircuitScene(QGraphicsScene):
         self._max_undo_steps = 100
         self._component_classes = {
             "Resistor": Resistor,
+            "Potentiometer": Potentiometer,
             "VoltageSource": VoltageSource,
             "VoltageSourceDC": VoltageSourceDC,
             "VoltageSourceAC": VoltageSourceAC,
+            "PulseVoltageSource": PulseVoltageSource,
             "CurrentSource": CurrentSource,
             "CurrentSourceDC": CurrentSourceDC,
             "CurrentSourceAC": CurrentSourceAC,
@@ -333,6 +352,7 @@ class CircuitScene(QGraphicsScene):
             "Capacitor": Capacitor,
             "Inductor": Inductor,
             "Diode": Diode,
+            "ZenerDiode": ZenerDiode,
             "LED": LED,
             "Switch": Switch,
             "Ammeter": Ammeter,
@@ -340,7 +360,19 @@ class CircuitScene(QGraphicsScene):
             "Ground": Ground,
             "Transformer": Transformer,
             "Transistor": Transistor,
+            "MOSFET": MOSFET,
+            "MOSFET_NMOS": MOSFET_NMOS,
+            "MOSFET_PMOS": MOSFET_PMOS,
             "OpAmp": OpAmp,
+            "Comparator": Comparator,
+            "Fuse": Fuse,
+            "LogicGate": LogicGate,
+            "LogicGateAND": LogicGateAND,
+            "LogicGateOR": LogicGateOR,
+            "LogicGateNOT": LogicGateNOT,
+            "LogicGateNAND": LogicGateNAND,
+            "LogicGateNOR": LogicGateNOR,
+            "LogicGateXOR": LogicGateXOR,
         }
         self._clipboard_payload: Optional[dict] = None
 
@@ -407,6 +439,17 @@ class CircuitScene(QGraphicsScene):
         """Bascule l'affichage des fleches de courant sur les fils."""
         self.show_current_arrows = not self.show_current_arrows
         self.update_overlay_indicators()
+
+    def toggle_instrument_voltage_arrows(self) -> None:
+        """Bascule l'affichage des fleches de tension sur les instruments de mesure."""
+        self.show_instrument_voltage_arrows = not self.show_instrument_voltage_arrows
+        self.update_overlay_indicators()
+
+    def set_meter_label_mode(self, mode: str) -> None:
+        """Definit le mode d'affichage des mesures des instruments ('always', 'hover', 'hover_select')."""
+        if mode in ("always", "hover", "hover_select"):
+            self.meter_label_mode = mode
+            self.update_overlay_indicators()
 
     def update_overlay_indicators(self) -> None:
         """Redessine les indicateurs de tension et de courant."""
@@ -762,7 +805,7 @@ class CircuitScene(QGraphicsScene):
         offset_y: float,
         node_cache: dict[tuple[float, float], object],
     ) -> Optional[ComponentItem]:
-        """Cree un composant a partir d'un bloc de presse-papiers."""
+        """Cree un composant (2 bornes ou multi-bornes) a partir du presse-papiers."""
         component_type = component_data.get("type")
         component_cls = self._component_classes.get(component_type)
         if component_cls is None:
@@ -773,36 +816,52 @@ class CircuitScene(QGraphicsScene):
         center_y = float(position[1]) + float(offset_y)
         rotation = float(component_data.get("rotation", 0.0))
 
-        node_a = self.model.create_node(0.0, 0.0)
-        node_b = self.model.create_node(0.0, 0.0)
-
         dipole_id = self.model.get_next_dipole_id()
         name = component_data.get("name", component_type)
-        dipole = component_cls(
-            dipole_id,
-            node_a,
-            node_b,
-            x=center_x,
-            y=center_y,
-            rotation=rotation,
-            name=name,
-        )
-
         params = dict(component_data.get("params", {}))
+
+        if component_cls is Ground:
+            node_gnd = self.model.create_node(center_x, center_y - 15.0, is_ground=True)
+            dipole = Ground(dipole_id, node_gnd, x=center_x, y=center_y, rotation=rotation, name=name)
+            if hasattr(dipole, "set_params"):
+                dipole.set_params(params)
+            self.model.add_dipole(dipole)
+            item = create_component_item(dipole)
+            item.update_model_nodes()
+            self.addItem(item)
+            item.setSelected(True)
+            gx, gy = node_gnd.position
+            node_cache[self._clipboard_key(gx, gy)] = node_gnd
+            return item
+
+        from model.dipole import Dipole
+        if issubclass(component_cls, Dipole):
+            dipole = component_cls(dipole_id, None, None, x=center_x, y=center_y, rotation=rotation, name=name)
+        else:
+            dipole = component_cls(dipole_id, x=center_x, y=center_y, rotation=rotation, name=name)
+
         if hasattr(dipole, "set_params"):
             dipole.set_params(params)
 
-        (ax, ay), (bx, by) = self._component_terminal_positions(center_x, center_y, rotation)
-        node_a.position = (ax, ay)
-        node_b.position = (bx, by)
+        offsets = getattr(dipole, "get_terminal_offsets", lambda: [(-30.0, 0.0), (30.0, 0.0)])()
+        rad = math.radians(rotation)
+        cos_r = math.cos(rad)
+        sin_r = math.sin(rad)
 
+        created_nodes = []
+        for ox, oy in offsets:
+            nx = center_x + ox * cos_r - oy * sin_r
+            ny = center_y + ox * sin_r + oy * cos_r
+            node = self.model.create_node(float(nx), float(ny))
+            node.add_connection(dipole)
+            created_nodes.append(node)
+            node_cache[self._clipboard_key(nx, ny)] = node
+
+        dipole.nodes = created_nodes
         self.model.add_dipole(dipole)
         item = create_component_item(dipole)
         self.addItem(item)
         item.setSelected(True)
-
-        node_cache[self._clipboard_key(ax, ay)] = node_a
-        node_cache[self._clipboard_key(bx, by)] = node_b
         return item
 
     def paste_selection(
@@ -1288,8 +1347,10 @@ class CircuitScene(QGraphicsScene):
             if hasattr(selected_item, "is_locked") and selected_item.is_locked():
                 continue
             if isinstance(selected_item, ComponentItem):
-                selected_component_nodes.add(selected_item.component.node_a)
-                selected_component_nodes.add(selected_item.component.node_b)
+                comp = selected_item.component
+                for node in getattr(comp, "nodes", [getattr(comp, "node_a", None), getattr(comp, "node_b", None)]):
+                    if node is not None:
+                        selected_component_nodes.add(node)
             elif isinstance(selected_item, WireItem):
                 selected_wire_items.append(selected_item)
                 node_a = selected_item.wire.node_a
@@ -1431,6 +1492,11 @@ class CircuitScene(QGraphicsScene):
                 def_state = self.default_component_states[tool_type]
                 if hasattr(component, "set_state"):
                     component.set_state(def_state)
+            if isinstance(component, OpAmp) and getattr(component, "mode", "3_terminal") == "5_terminal":
+                if len(component.nodes) < 4 or component.nodes[3] is None:
+                    component.node_vcc_pos = self.model.create_node(x, y - 25.0)
+                if len(component.nodes) < 5 or component.nodes[4] is None:
+                    component.node_vcc_neg = self.model.create_node(x, y + 25.0)
             item = create_component_item(component)
             self.addItem(item)
 
@@ -1658,16 +1724,6 @@ class CircuitScene(QGraphicsScene):
 
         if isinstance(terminal_ref, int):
             component_model.nodes[terminal_ref] = target_node
-            if terminal_ref == 0 and hasattr(component_model, "node_a"):
-                component_model.node_a = target_node
-            elif terminal_ref == 1 and hasattr(component_model, "node_b"):
-                component_model.node_b = target_node
-            elif terminal_ref == 2 and hasattr(component_model, "node_c"):
-                component_model.node_c = target_node
-            elif terminal_ref == 3 and hasattr(component_model, "node_d"):
-                component_model.node_d = target_node
-            elif terminal_ref == 4 and hasattr(component_model, "node_e"):
-                component_model.node_e = target_node
         else:
             setattr(component_model, terminal_ref, target_node)
 
@@ -1676,16 +1732,6 @@ class CircuitScene(QGraphicsScene):
 
         if isinstance(terminal_ref, int):
             component_model.nodes[terminal_ref] = merged_node
-            if terminal_ref == 0 and hasattr(component_model, "node_a"):
-                component_model.node_a = merged_node
-            elif terminal_ref == 1 and hasattr(component_model, "node_b"):
-                component_model.node_b = merged_node
-            elif terminal_ref == 2 and hasattr(component_model, "node_c"):
-                component_model.node_c = merged_node
-            elif terminal_ref == 3 and hasattr(component_model, "node_d"):
-                component_model.node_d = merged_node
-            elif terminal_ref == 4 and hasattr(component_model, "node_e"):
-                component_model.node_e = merged_node
         else:
             setattr(component_model, terminal_ref, merged_node)
 
@@ -1928,7 +1974,8 @@ class CircuitScene(QGraphicsScene):
         self._snap_candidates = {}
 
         for dipole in self.model.dipoles.values():
-            for node in (dipole.node_a, dipole.node_b):
+            nodes = getattr(dipole, "nodes", [getattr(dipole, "node_a", None), getattr(dipole, "node_b", None)])
+            for node in nodes:
                 if node is None or node is source_node:
                     continue
                 nx, ny = node.position
@@ -2095,6 +2142,27 @@ class CircuitScene(QGraphicsScene):
             selected_components = {
                 item.component for item in self.selectedItems() if isinstance(item, ComponentItem)
             }
+
+        nodes = getattr(component_model, "nodes", None)
+        if nodes is not None:
+            for idx, node in enumerate(list(nodes)):
+                if node is None:
+                    continue
+                connected = [
+                    dipole for dipole in getattr(node, "connected_dipoles", [])
+                    if dipole is not component_model
+                ]
+                if not connected:
+                    continue
+                if self._group_move_active and selected_components:
+                    if all(dipole in selected_components for dipole in connected):
+                        continue
+                nx, ny = node.position
+                new_node = self.model.create_node(float(nx), float(ny))
+                node.remove_connection(component_model)
+                new_node.add_connection(component_model)
+                component_model.nodes[idx] = new_node
+            return
 
         for attr in ("node_a", "node_b"):
             node = getattr(component_model, attr, None)

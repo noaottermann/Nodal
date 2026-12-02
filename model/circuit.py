@@ -80,7 +80,7 @@ class Circuit:
                 if dipole.replace_node(node_to_merge, keeper):
                     changed = True
             else:
-                for attr in ("node_a", "node_b", "node_c", "node_d"):
+                for attr in ("node_a", "node_b", "node_c", "node_d", "node_e"):
                     if hasattr(dipole, attr) and getattr(dipole, attr) is node_to_merge:
                         setattr(dipole, attr, keeper)
                         changed = True

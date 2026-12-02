@@ -134,7 +134,8 @@ class WireItem(QGraphicsLineItem):
         if connected:
             return len(connected) > 0
         for dipole in model.dipoles.values():
-            if dipole.node_a is node or dipole.node_b is node:
+            nodes = getattr(dipole, "nodes", [getattr(dipole, "node_a", None), getattr(dipole, "node_b", None)])
+            if node in nodes:
                 return True
         return False
 

@@ -90,14 +90,10 @@ class Component(ABC):
             "rotation": self.rotation,
             "params": self.get_params(),
         }
-        if len(node_ids) >= 1:
-            data["node_a_id"] = node_ids[0]
-        if len(node_ids) >= 2:
-            data["node_b_id"] = node_ids[1]
-        if len(node_ids) >= 3:
-            data["node_c_id"] = node_ids[2]
-        if len(node_ids) >= 4:
-            data["node_d_id"] = node_ids[3]
+        node_keys = ("node_a_id", "node_b_id", "node_c_id", "node_d_id", "node_e_id")
+        for idx, key in enumerate(node_keys):
+            if idx < len(node_ids):
+                data[key] = node_ids[idx]
         return data
 
     def get_params(self) -> dict[str, object]:

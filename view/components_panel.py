@@ -76,6 +76,7 @@ class ComponentsPanel(QWidget):
 		self._suppress_category_highlight = False
 		self._updating_category_highlight = False
 		self._icon_cache: dict[str, QIcon] = {}
+		self._state_overrides: dict[str, str] = {}
 
 		layout = QHBoxLayout(self)
 		layout.setContentsMargins(0, 0, 0, 0)
@@ -589,7 +590,8 @@ class ComponentsPanel(QWidget):
 
 	def _add_component_row(self, component: dict, category_key: str) -> None:
 		"""Ajoute une ligne pour un composant."""
-		icon = self._build_component_icon(component)
+		state_value = self._state_overrides.get(str(component.get("id", "")))
+		icon = self._build_component_icon(component, state_value=state_value)
 		item = QListWidgetItem(icon, Translator.tr(component["label_key"]))
 		item.setData(Qt.UserRole, component["id"])
 		item.setData(Qt.UserRole + 1, category_key)
@@ -618,6 +620,8 @@ class ComponentsPanel(QWidget):
 		"""Met a jour l'icone d'un composant selon un etat."""
 		if not component_id:
 			return
+		if state_value:
+			self._state_overrides[str(component_id)] = str(state_value)
 		icon = self._build_component_icon({"id": component_id}, state_value=state_value)
 		for row in range(self.components_list.count()):
 			item = self.components_list.item(row)

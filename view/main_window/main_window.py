@@ -379,7 +379,7 @@ class MainWindow(QMainWindow):
 
         dipole_items = [
             item for item in selected_items
-            if hasattr(item, "component") and isinstance(item.component, Dipole)
+            if hasattr(item, "component") and isinstance(item.component, (Component, Dipole))
         ]
         dipole_count = len(dipole_items)
         has_dipole = dipole_count > 0
@@ -560,25 +560,28 @@ class MainWindow(QMainWindow):
         for val, label_key in state_options:
             val_str = str(val)
             label_text = Translator.tr(str(label_key))
-            btn = QToolButton(container)
+
+            option_widget = QWidget(container)
+            option_layout = QVBoxLayout(option_widget)
+            option_layout.setContentsMargins(0, 0, 0, 0)
+            option_layout.setSpacing(4)
+
+            btn = QToolButton(option_widget)
             btn.setCheckable(True)
-            btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-            btn.setText(label_text)
+            btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
             icon = self._render_state_icon(component, val_str)
             if not icon.isNull():
                 btn.setIcon(icon)
-                btn.setIconSize(QSize(48, 30))
+                btn.setIconSize(QSize(52, 34))
 
             btn.setStyleSheet("""
                 QToolButton {
                     border: 2px solid #cbd5e1;
                     border-radius: 8px;
                     background-color: #f8fafc;
-                    color: #1e293b;
-                    font-weight: bold;
-                    font-size: 11px;
-                    padding: 6px 10px;
+                    padding: 6px 12px;
                     min-width: 75px;
+                    min-height: 44px;
                 }
                 QToolButton:hover {
                     background-color: #f1f5f9;
@@ -587,24 +590,37 @@ class MainWindow(QMainWindow):
                 QToolButton:checked {
                     background-color: #e0f2fe;
                     border-color: #0284c7;
-                    color: #0369a1;
                 }
             """)
 
-            if val_str.strip().lower() == canonical_initial.strip().lower():
+            lbl = QLabel(label_text, option_widget)
+            lbl.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+
+            def _update_label_style(checked: bool, label_widget: QLabel = lbl) -> None:
+                color = "#0369a1" if checked else "#1e293b"
+                label_widget.setStyleSheet(
+                    f"QLabel {{ color: {color}; font-weight: bold; font-size: 11px; background: transparent; border: none; }}"
+                )
+
+            is_init = val_str.strip().lower() == canonical_initial.strip().lower()
+            _update_label_style(is_init)
+            if is_init:
                 btn.setChecked(True)
 
-            def make_handler(state_value=val_str):
+            def make_handler(state_value=val_str, label_widget: QLabel = lbl):
                 def handler(checked):
+                    _update_label_style(bool(checked), label_widget)
                     if checked:
                         selected_state[0] = state_value
                         if on_change:
                             on_change(state_value)
                 return handler
 
-            btn.toggled.connect(make_handler(val_str))
+            btn.toggled.connect(make_handler(val_str, lbl))
             button_group.addButton(btn)
-            layout.addWidget(btn)
+            option_layout.addWidget(btn, 0, Qt.AlignHCenter)
+            option_layout.addWidget(lbl, 0, Qt.AlignHCenter)
+            layout.addWidget(option_widget)
             buttons.append(btn)
 
         if buttons and not any(b.isChecked() for b in buttons):
@@ -626,6 +642,10 @@ class MainWindow(QMainWindow):
             return "mosfet"
         elif isinstance(component, OpAmp):
             return "opamp"
+        elif isinstance(component, Switch):
+            return "switch"
+        elif isinstance(component, Fuse):
+            return "fuse"
         return None
 
     def _remember_component_state(self, component: Dipole) -> None:
@@ -702,12 +722,51 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         layout.setSpacing(12)
 
+        def _param_for_diode_state(state_val: str) -> tuple[str, str]:
+            st = str(state_val).lower()
+            if "zener" in st:
+                return "zener_voltage", "V"
+            if "led" in st:
+                return "forward_voltage", "V"
+            return "saturation_current", "A"
+
         current_state = component.get_state() if hasattr(component, "get_state") else (state_options[0][0] if state_options else None)
+        is_unified_diode = isinstance(component, Diode) and not isinstance(component, ZenerDiode)
+        active_param_key, active_unit = (
+            _param_for_diode_state(str(current_state)) if is_unified_diode else (param_key, unit)
+        )
+        original_nodes = list(getattr(component, "nodes", []))
+
+        form_layout = QFormLayout()
+        value_input = QDoubleSpinBox(dialog)
+        min_value, max_value = self._dialog_double_limits(-1e12, 1e12)
+        value_input.setRange(min_value, max_value)
+
+        def _configure_value_input(key_name: str, unit_name: str) -> None:
+            raw_val = float(getattr(component, key_name, 0.0))
+            decimals = 15 if key_name == "saturation_current" or (0.0 < abs(raw_val) < 1e-4) else 6
+            value_input.setDecimals(decimals)
+            value_input.setValue(raw_val)
+            lbl = form_layout.labelForField(value_input)
+            if lbl is not None:
+                lbl.setText(f"{Translator.tr('dialog_edit_value_label')} ({unit_name})" if unit_name else Translator.tr("dialog_edit_value_label"))
+
+        label_text = f"{Translator.tr('dialog_edit_value_label')} ({active_unit})" if active_unit else Translator.tr("dialog_edit_value_label")
+        form_layout.addRow(label_text, value_input)
+        _configure_value_input(active_param_key, active_unit)
+
         get_state = None
         if state_options:
+            state_box = [active_param_key, active_unit]
+
             def on_state_toggle(state_val: str):
                 if hasattr(component, "set_state"):
                     component.set_state(state_val)
+                if is_unified_diode:
+                    new_key, new_unit = _param_for_diode_state(state_val)
+                    state_box[0] = new_key
+                    state_box[1] = new_unit
+                    _configure_value_input(new_key, new_unit)
                 if item is not None:
                     item.update()
                 if hasattr(self, "scene") and self.scene is not None:
@@ -718,13 +777,6 @@ class MainWindow(QMainWindow):
             )
             layout.addWidget(state_widget)
 
-        form_layout = QFormLayout()
-        value_input = QDoubleSpinBox(dialog)
-        min_value, max_value = self._dialog_double_limits(-1e12, 1e12)
-        value_input.setRange(min_value, max_value)
-        value_input.setDecimals(6)
-        value_input.setValue(float(getattr(component, param_key, 0.0)))
-        form_layout.addRow(f"{Translator.tr('dialog_edit_value_label')} ({unit})", value_input)
         layout.addLayout(form_layout)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
@@ -735,25 +787,46 @@ class MainWindow(QMainWindow):
         if dialog.exec_() != QDialog.Accepted:
             if current_state is not None and hasattr(component, "set_state"):
                 component.set_state(current_state)
+                if isinstance(component, OpAmp):
+                    component.nodes = original_nodes
+                    for n in original_nodes:
+                        if n is not None and hasattr(n, "add_connection") and component not in getattr(n, "connected_dipoles", []):
+                            n.add_connection(component)
             if item is not None:
                 item.update()
             if hasattr(self, "scene") and self.scene is not None:
                 self.scene.update()
             return False
 
-        setattr(component, param_key, float(value_input.value()))
+        final_param_key = active_param_key
         if get_state is not None and hasattr(component, "set_state"):
             new_state = get_state()
+            if is_unified_diode:
+                final_param_key, _ = _param_for_diode_state(str(new_state))
+            setattr(component, final_param_key, float(value_input.value()))
             component.set_state(new_state)
-            if isinstance(component, OpAmp) and "5" in str(new_state):
+            if isinstance(component, OpAmp):
                 circuit = getattr(self, "model", None)
-                if circuit is not None and hasattr(circuit, "create_node"):
-                    cx, cy = getattr(component, "x", 0.0), getattr(component, "y", 0.0)
-                    if len(component.nodes) < 4 or component.nodes[3] is None:
-                        component.node_vcc_pos = circuit.create_node(cx, cy - 25.0)
-                    if len(component.nodes) < 5 or component.nodes[4] is None:
-                        component.node_vcc_neg = circuit.create_node(cx, cy + 25.0)
+                if "5" in str(new_state):
+                    if circuit is not None and hasattr(circuit, "create_node"):
+                        cx, cy = getattr(component, "position", (0.0, 0.0))
+                        if len(component.nodes) < 4 or component.nodes[3] is None:
+                            component.node_vcc_pos = circuit.create_node(cx, cy - 25.0)
+                            component.node_vcc_pos.add_connection(component)
+                        if len(component.nodes) < 5 or component.nodes[4] is None:
+                            component.node_vcc_neg = circuit.create_node(cx, cy + 25.0)
+                            component.node_vcc_neg.add_connection(component)
+                        if item is not None and hasattr(item, "update_model_nodes"):
+                            item.update_model_nodes()
+                else:
+                    if hasattr(self, "scene") and self.scene is not None and hasattr(self.scene, "_remove_node_if_unused"):
+                        for extra_node in original_nodes[3:]:
+                            self.scene._remove_node_if_unused(extra_node)
+                        if hasattr(self.scene, "_refresh_free_node_items"):
+                            self.scene._refresh_free_node_items()
             self._remember_component_state(component)
+        else:
+            setattr(component, final_param_key, float(value_input.value()))
         return True
 
     def create_actions(self) -> None:
@@ -856,6 +929,9 @@ class MainWindow(QMainWindow):
         self._make_action("action_show_labels", None, self.on_toggle_labels)
         self._make_action("action_show_nodes", None, self.on_toggle_nodes)
         self._make_action("action_show_wire_dir", None, self.on_toggle_wire_dir)
+        self._make_action("action_show_instrument_voltage_arrows", None, self.on_toggle_instrument_voltage_arrows)
+        self.custom_actions["action_show_instrument_voltage_arrows"].setCheckable(True)
+        self.custom_actions["action_show_instrument_voltage_arrows"].setChecked(False)
 
         self._make_action("action_center_select", None, self.on_center_selection)
         self._make_action("action_reset_zoom", None, self.on_reset_zoom)
@@ -1076,6 +1152,7 @@ class MainWindow(QMainWindow):
         self.menu_view.addAction(self.custom_actions["action_show_labels"])
         self.menu_view.addAction(self.custom_actions["action_show_nodes"])
         self.menu_view.addAction(self.custom_actions["action_show_wire_dir"])
+        self.menu_view.addAction(self.custom_actions["action_show_instrument_voltage_arrows"])
         self.menu_view.addSeparator()
 
         self.menu_theme = self.menu_view.addMenu('')
@@ -1913,6 +1990,7 @@ class MainWindow(QMainWindow):
         selected_state = get_state()
         if hasattr(component, "set_state"):
             component.set_state(selected_state)
+        self._remember_component_state(component)
 
         component.resistance_closed = float(closed_input.value())
         component.resistance_open = float(open_input.value())
@@ -2115,6 +2193,14 @@ class MainWindow(QMainWindow):
         if hasattr(self, "circuit_controller") and self.circuit_controller is not None:
             self.circuit_controller.toggle_wire_direction()
 
+    def on_toggle_instrument_voltage_arrows(self) -> None:
+        """Affiche ou masque la fleche de tension sur les instruments de mesure."""
+        if hasattr(self, "scene") and self.scene is not None and hasattr(self.scene, "toggle_instrument_voltage_arrows"):
+            self.scene.toggle_instrument_voltage_arrows()
+            action = self.custom_actions.get("action_show_instrument_voltage_arrows")
+            if action is not None:
+                action.setChecked(bool(getattr(self.scene, "show_instrument_voltage_arrows", False)))
+
     def on_center_selection(self) -> None:
         """Centre la vue sur la selection."""
         if hasattr(self, "circuit_controller") and self.circuit_controller is not None:
@@ -2139,6 +2225,29 @@ class MainWindow(QMainWindow):
         """Bascule le mode plein ecran."""
         if hasattr(self, "circuit_controller") and self.circuit_controller is not None:
             self.circuit_controller.toggle_fullscreen()
+        else:
+            self.toggle_fullscreen()
+
+    def toggle_fullscreen(self) -> None:
+        """Bascule la fenetre entre mode normal et plein ecran."""
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
+        self._update_toolbar_geometry()
+        self._sync_components_header_height()
+
+    def toggle_components_panel(self) -> None:
+        """Affiche ou masque le panneau des composants."""
+        if hasattr(self, "components_panel") and self.components_panel is not None:
+            self.components_panel.setVisible(not self.components_panel.isVisible())
+            self._update_toolbar_geometry()
+
+    def toggle_toolbar(self) -> None:
+        """Affiche ou masque la barre d'outils."""
+        if hasattr(self, "toolbar") and self.toolbar is not None:
+            self.toolbar.setVisible(not self.toolbar.isVisible())
+            self._update_toolbar_geometry()
 
     def on_highlight_short_circuit(self) -> None:
         """Declenche la mise en evidence des courts-circuits."""

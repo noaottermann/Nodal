@@ -270,6 +270,8 @@ class ComponentItem(QGraphicsItem):
         scene = self.scene()
         if scene is None or not getattr(scene, "show_voltage_arrows", False):
             return
+        if isinstance(self, (VoltmeterItem, AmmeterItem)) and not getattr(scene, "show_instrument_voltage_arrows", False):
+            return
         voltage = float(getattr(self.component, "voltage", 0.0))
         arrow_length = 26
         arrow_offset = -self.height / 2 - 8
@@ -850,8 +852,12 @@ class MosfetItem(ComponentItem):
         painter.drawLine(-5, 6, -5, 14)
 
         # Drain et Source (se raccordant exactement aux bornes a x=15.0, y=+/-25.0)
-        painter.drawLine(-5, -10, 15, -25)
-        painter.drawLine(-5, 10, 15, 25)
+        painter.drawLine(-5, -10, 3, -10)
+        painter.drawLine(3, -10, 15, -25)
+        painter.drawLine(-5, 10, 3, 10)
+        painter.drawLine(3, 10, 15, 25)
+        # Connexion substrat-source
+        painter.drawLine(3, 0, 3, 10)
 
         # Flèche de substrat (direction selon NMOS / PMOS)
         is_pmos = str(getattr(self.component, "mosfet_type", "NMOS")).upper() == "PMOS"
@@ -1044,8 +1050,22 @@ class GroundItem(ComponentItem):
 class VoltmeterItem(ComponentItem):
     """Item graphique pour un voltmètre."""
 
+    def boundingRect(self) -> QRectF:
+        """Inclut l'affichage de mesure inférieur dans la zone interactive."""
+        margin = 5
+        return QRectF(-self.width / 2 - margin, -self.height / 2 - margin, self.width + 2 * margin, self.height + 2 * margin + 12)
+
+    def _should_show_readout(self) -> bool:
+        scene = self.scene()
+        mode = getattr(scene, "meter_label_mode", "always") if scene is not None else "always"
+        if mode == "hover":
+            return bool(self.isUnderMouse())
+        if mode == "hover_select":
+            return bool(self.isUnderMouse() or self.isSelected())
+        return True
+
     def draw_symbol(self, painter: QPainter) -> None:
-        """Dessine le symbole du voltmètre avec affichage de la mesure."""
+        """Dessine le symbole du voltmètre avec affichage épuré de la mesure."""
         painter.setPen(self._pen())
         painter.setBrush(Qt.NoBrush)
 
@@ -1062,15 +1082,15 @@ class VoltmeterItem(ComponentItem):
         painter.drawLine(QPointF(-5.0, -6.5), QPointF(0.0, 6.5))
         painter.drawLine(QPointF(0.0, 6.5), QPointF(5.0, -6.5))
 
-        # Cadran numérique LCD sobre noir et blanc avec contour fin
-        v = float(getattr(self.component, "voltage", 0.0))
-        painter.setPen(QPen(QColor("#334155"), 1.0))
-        painter.setBrush(QBrush(QColor("#f8fafc")))
-        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 2.0, 2.0)
-        painter.setPen(QColor("#0f172a"))
-        painter.setFont(QFont("Courier New", 7, QFont.Bold))
-        txt = f"{v:+.2f}V" if abs(v) < 1000 else f"{v:+.1f}V"
-        painter.drawText(QRectF(-24.0, 18.0, 48.0, 14.0), Qt.AlignCenter, txt)
+        if self._should_show_readout():
+            v = float(getattr(self.component, "voltage", 0.0))
+            if abs(v) < 1e-3 and abs(v) > 0:
+                txt = f"{v * 1e3:.2g} mV"
+            else:
+                txt = f"{v:.3g} V"
+            painter.setPen(QColor("#181818"))
+            painter.setFont(QFont("Arial", 8, QFont.Bold))
+            painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)
 
     def get_value_text(self) -> str:
         return ""
@@ -1079,8 +1099,22 @@ class VoltmeterItem(ComponentItem):
 class AmmeterItem(ComponentItem):
     """Item graphique pour un ampèremètre."""
 
+    def boundingRect(self) -> QRectF:
+        """Inclut l'affichage de mesure inférieur dans la zone interactive."""
+        margin = 5
+        return QRectF(-self.width / 2 - margin, -self.height / 2 - margin, self.width + 2 * margin, self.height + 2 * margin + 12)
+
+    def _should_show_readout(self) -> bool:
+        scene = self.scene()
+        mode = getattr(scene, "meter_label_mode", "always") if scene is not None else "always"
+        if mode == "hover":
+            return bool(self.isUnderMouse())
+        if mode == "hover_select":
+            return bool(self.isUnderMouse() or self.isSelected())
+        return True
+
     def draw_symbol(self, painter: QPainter) -> None:
-        """Dessine le symbole de l'ampèremètre avec affichage de la mesure."""
+        """Dessine le symbole de l'ampèremètre avec affichage épuré de la mesure."""
         painter.setPen(self._pen())
         painter.setBrush(Qt.NoBrush)
 
@@ -1098,20 +1132,17 @@ class AmmeterItem(ComponentItem):
         painter.drawLine(QPointF(0.0, -6.5), QPointF(5.0, 6.5))
         painter.drawLine(QPointF(-2.6, 1.5), QPointF(2.6, 1.5))
 
-        # Cadran numérique LCD sobre noir et blanc avec contour fin
-        i = float(getattr(self.component, "current", 0.0))
-        painter.setPen(QPen(QColor("#334155"), 1.0))
-        painter.setBrush(QBrush(QColor("#f8fafc")))
-        painter.drawRoundedRect(QRectF(-24.0, 18.0, 48.0, 14.0), 2.0, 2.0)
-        painter.setPen(QColor("#0f172a"))
-        painter.setFont(QFont("Courier New", 7, QFont.Bold))
-        if abs(i) < 1e-3 and abs(i) > 0:
-            txt = f"{i*1e6:+.0f}µA"
-        elif abs(i) < 1.0 and abs(i) > 0:
-            txt = f"{i*1e3:+.1f}mA"
-        else:
-            txt = f"{i:+.2f}A"
-        painter.drawText(QRectF(-24.0, 18.0, 48.0, 14.0), Qt.AlignCenter, txt)
+        if self._should_show_readout():
+            i = float(getattr(self.component, "current", 0.0))
+            if abs(i) < 1e-3 and abs(i) > 0:
+                txt = f"{i * 1e6:.3g} µA"
+            elif abs(i) < 1.0 and abs(i) > 0:
+                txt = f"{i * 1e3:.3g} mA"
+            else:
+                txt = f"{i:.3g} A"
+            painter.setPen(QColor("#181818"))
+            painter.setFont(QFont("Arial", 8, QFont.Bold))
+            painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)
 
     def get_value_text(self) -> str:
         return ""

@@ -32,18 +32,18 @@ class AppController:
 
 	def toggle_fullscreen(self) -> None:
 		"""Bascule le mode plein écran."""
-		# Cette méthode doit être appelée via les signaux de main_window
-		pass
+		if hasattr(self.ui_callbacks, "toggle_fullscreen"):
+			self.ui_callbacks.toggle_fullscreen()
 
 	def toggle_components_panel(self) -> None:
 		"""Affiche ou masque le panneau des composants."""
-		# Cette méthode doit être appelée via les signaux de main_window
-		pass
+		if hasattr(self.ui_callbacks, "toggle_components_panel"):
+			self.ui_callbacks.toggle_components_panel()
 
 	def toggle_toolbar(self) -> None:
 		"""Affiche ou masque la barre d'outils."""
-		# Cette méthode doit être appelée via les signaux de main_window
-		pass
+		if hasattr(self.ui_callbacks, "toggle_toolbar"):
+			self.ui_callbacks.toggle_toolbar()
 
 	def change_background_color(self) -> None:
 		"""Change la couleur de fond de la vue."""

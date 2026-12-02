@@ -183,9 +183,9 @@ class SimulationController:
 		start_time = self._realtime_current_time
 		next_time = start_time + self._realtime_time_step
 		window_result = self._solve_transient_window(
-			duration=self._realtime_time_step,
+			duration=0.0,
 			time_step=self._realtime_time_step,
-			start_time=start_time,
+			start_time=next_time,
 			status_message=None,
 		)
 		if window_result is None:

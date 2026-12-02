@@ -811,6 +811,11 @@ class OpAmp(Component):
                 self.nodes.append(None)
         else:
             self.mode = "3_terminal"
+            if len(self.nodes) > 3:
+                for extra_node in self.nodes[3:]:
+                    if extra_node is not None and hasattr(extra_node, "remove_connection"):
+                        extra_node.remove_connection(self)
+                self.nodes = self.nodes[:3]
 
     def get_state_options(self) -> list[tuple[str, str]]:
         return [("opamp_state_3", "opamp_state_3"), ("opamp_state_5", "opamp_state_5")]
@@ -1574,12 +1579,12 @@ class LogicGate(Component):
 
     def get_state_options(self) -> list[tuple[str, str]]:
         return [
-            ("AND", "ET (AND)"),
-            ("OR", "OU (OR)"),
-            ("NOT", "NON (NOT)"),
-            ("NAND", "NON-ET (NAND)"),
-            ("NOR", "NON-OU (NOR)"),
-            ("XOR", "OU-Exclusif (XOR)"),
+            ("AND", "logic_state_and"),
+            ("OR", "logic_state_or"),
+            ("NOT", "logic_state_not"),
+            ("NAND", "logic_state_nand"),
+            ("NOR", "logic_state_nor"),
+            ("XOR", "logic_state_xor"),
         ]
 
     def set_state(self, value: str) -> None:
@@ -1673,7 +1678,7 @@ class Fuse(Dipole):
         return "blown" if self.blown else "intact"
 
     def get_state_options(self) -> list[tuple[str, str]]:
-        return [("intact", "Intact"), ("blown", "Fondu")]
+        return [("intact", "fuse_state_intact"), ("blown", "fuse_state_blown")]
 
     def set_state(self, value: str) -> None:
         self.blown = str(value).lower() == "blown"

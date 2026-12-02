@@ -43,5 +43,6 @@ class SelectionManager:
             if hasattr(item, "setRotation"):
                 new_rot = (item.rotation() + angle_step) % 360.0
                 item.setRotation(new_rot)
-                if hasattr(item, "dipole") and item.dipole is not None:
-                    item.dipole.rotation = new_rot
+                comp = getattr(item, "component", None) or getattr(item, "dipole", None)
+                if comp is not None:
+                    comp.rotation = new_rot

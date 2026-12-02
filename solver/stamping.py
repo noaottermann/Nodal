@@ -919,7 +919,7 @@ def stamp_mosfet_dc(component, context: StampingContext) -> None:
     idx_g = context.get_matrix_index(component.node_gate)
     idx_s = context.get_matrix_index(component.node_source)
 
-    v_th = float(getattr(component, "v_threshold", 2.0))
+    v_th = abs(float(getattr(component, "v_threshold", 2.0)))
     kp = float(getattr(component, "transconductance", 0.02))
     is_pmos = str(getattr(component, "mosfet_type", "NMOS")).upper() == "PMOS"
 
@@ -963,6 +963,20 @@ def stamp_mosfet_dc(component, context: StampingContext) -> None:
             if idx_s is not None:
                 context.matrix_A[idx_s, idx_s] += gm
             context.vector_Z[idx_s] += i_eq
+    else:
+        # PMOS : I_sd = i_eq + gm * (Vs - Vg) + gds * (Vs - Vd) sort de S vers D
+        if idx_s is not None:
+            if idx_s is not None:
+                context.matrix_A[idx_s, idx_s] += gm
+            if idx_g is not None:
+                context.matrix_A[idx_s, idx_g] -= gm
+            context.vector_Z[idx_s] -= i_eq
+        if idx_d is not None:
+            if idx_s is not None:
+                context.matrix_A[idx_d, idx_s] -= gm
+            if idx_g is not None:
+                context.matrix_A[idx_d, idx_g] += gm
+            context.vector_Z[idx_d] += i_eq
 
 
 def stamp_mosfet_ac(component, context: StampingContext) -> None:
