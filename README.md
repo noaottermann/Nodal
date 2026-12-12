@@ -1,180 +1,308 @@
 # Nodal
 
-Nodal est une application de simulation de circuits électriques basée sur une interface graphique. Elle permet de concevoir, analyser et simuler des systèmes électriques composés de dipôles, en utilisant différentes méthodes de résolution (DC, AC, transitoire).
+### Electrical Circuit Simulator | Python · PyQt5 · NumPy
 
-## Table des matières
+Nodal is a desktop application for designing, simulating and analyzing electrical circuits through an interactive graphical interface.
 
-- [Nodal](#nodal)
-  - [Table des matières](#table-des-matières)
-  - [Caractéristiques](#caractéristiques)
-  - [Prérequis](#prérequis)
-  - [Installation](#installation)
-  - [Utilisation](#utilisation)
-    - [Lancement de l'application](#lancement-de-lapplication)
-    - [Interface utilisateur](#interface-utilisateur)
-    - [Workflow typique](#workflow-typique)
-  - [Documentation Complète](#documentation-complète)
-  - [Architecture](#architecture)
-  - [Structure du projet](#structure-du-projet)
-  - [Développement](#développement)
-    - [Configuration de l'environnement de développement](#configuration-de-lenvironnement-de-développement)
-    - [Conventions de code](#conventions-de-code)
-    - [Ajout de nouveaux composants](#ajout-de-nouveaux-composants)
-  - [Tests](#tests)
-  - [Licence](#licence)
+It provides three simulation modes — DC, AC and transient analysis — powered by a Modified Nodal Analysis (MNA) solver. The application combines electrical engineering concepts, numerical methods and modular software architecture in a single environment.
 
-## Caractéristiques
+---
 
-- Interface graphique intuitive basée sur PyQt5
-- Création et édition de circuits électriques en mode visuel
-- Support de multiples types de dipôles électriques
-- Trois moteurs de simulation :
-  - Analyse DC (régime continu)
-  - Analyse AC (régime harmonique)
-  - Analyse transitoire
-- Gestion automatique des nœuds et des connexions
-- Grille de travail avec alignement magnétique
-- Exportation et importation de circuits
-- Visualisation graphique des résultats
-- Support multilingue (français, anglais)
-- Thèmes personnalisables
-- Liaisons clavier configurables
+## Features
 
-## Prérequis
+### Circuit Design
 
-- Python 3.8 ou supérieur
-- PyQt5 (>=5.15.9)
-- NumPy (>=1.24.0)
+- Interactive graphical editor for building electrical circuits.
+- Component placement, connection and configuration.
+- Automatic node and connection management.
+- Grid-based workspace with magnetic snapping.
+- Component selection, movement, rotation and editing.
+- Undo/Redo support.
+- Predefined circuit examples.
+
+### Supported Components
+
+Nodal supports several types of electrical components, including:
+
+| Category | Components |
+|---|---|
+| Passive components | Resistors, capacitors and inductors |
+| Sources | Voltage and current sources |
+| Non-linear components | Diodes |
+| Multi-terminal components | Operational amplifiers, transistors and transformers |
+
+Each component can be configured through its properties.
+
+### Simulation Engines
+
+Nodal provides three complementary simulation modes.
+
+**DC Analysis — Direct Current**
+
+- Computes the operating point of a circuit.
+- Calculates node voltages and component currents.
+- Supports non-linear components through iterative Newton-Raphson solving.
+
+**AC Analysis — Alternating Current**
+
+- Performs small-signal frequency-domain analysis.
+- Uses complex phasors and component impedances.
+- Supports frequency sweeps.
+- Allows the analysis of frequency-dependent circuit behavior.
+
+**Transient Analysis — Time Domain**
+
+- Simulates circuit behavior over time.
+- Supports capacitor and inductor dynamic models.
+- Uses implicit numerical integration methods, including Backward Euler and Trapezoidal integration.
+- Provides time-dependent voltage and current results.
+
+### Results & Visualization
+
+- Graphical visualization of simulation results.
+- Voltage and current analysis.
+- Time-domain waveforms.
+- Frequency-domain analysis.
+- Export of simulation data to CSV.
+
+### Application Customization
+
+- French and English interface.
+- Customizable visual themes.
+- Configurable keyboard shortcuts.
+- Circuit import and export using JSON.
+
+---
+
+## Numerical Methods
+
+### Modified Nodal Analysis (MNA)
+
+The simulation engine is based on **Modified Nodal Analysis**, a widely used method for solving electrical circuits.
+
+The circuit is translated into a system of linear equations:
+
+\[
+\mathbf{A}\mathbf{x}=\mathbf{z}
+\]
+
+Where:
+
+- \(\mathbf{A}\) is the system matrix assembled from the circuit components.
+- \(\mathbf{x}\) contains the unknown node voltages and additional branch currents.
+- \(\mathbf{z}\) contains the known current and voltage contributions.
+
+Each component contributes its own equations to the system through a polymorphic stamping mechanism.
+
+This approach allows the solver to handle different component types while keeping the numerical engine modular and extensible.
+
+### Simulation Techniques
+
+| Analysis | Main numerical approach |
+|---|---|
+| DC | Modified Nodal Analysis and Newton-Raphson iterations |
+| AC | Complex-valued MNA and frequency sweeps |
+| Transient | Time integration using Backward Euler and Trapezoidal methods |
+
+---
+
+## Technologies
+
+**Language**
+
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+
+**GUI Framework**
+
+![PyQt5](https://img.shields.io/badge/PyQt5-41CD52?style=flat-square&logo=qt&logoColor=white)
+
+**Scientific Computing**
+
+![NumPy](https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white)
+![SciPy](https://img.shields.io/badge/SciPy-8CAAE6?style=flat-square&logo=scipy&logoColor=white)
+![Matplotlib](https://img.shields.io/badge/Matplotlib-11557C?style=flat-square&logo=python&logoColor=white)
+
+**Testing & Code Quality**
+
+![Pytest](https://img.shields.io/badge/Pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+![MyPy](https://img.shields.io/badge/MyPy-2A6DB2?style=flat-square&logo=python&logoColor=white)
+
+---
 
 ## Installation
 
-1. Clonez le dépôt :
+### Prerequisites
+
+- Python 3.9 or later
+- pip
+
+### 1. Clone the repository
+
 ```bash
-git clone <repository-url>
+git clone https://github.com/noaottermann/Nodal.git
 cd Nodal
 ```
 
-2. Installez les dépendances :
+### 2. Create a virtual environment
+
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
 ```
 
-## Utilisation
+Activate it:
 
-### Lancement de l'application
+**Windows**
 
-Exécutez le fichier principal :
+```bash
+.venv\Scripts\activate
+```
+
+**Linux / macOS**
+
+```bash
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+pip install PyQt5 numpy scipy matplotlib
+```
+
+### 4. Launch the application
+
 ```bash
 python main.py
 ```
 
-L'application se lancera avec un écran de démarrage et affichera la fenêtre principale en mode maximisé.
+The application will start with its splash screen before opening the main workspace.
 
-### Interface utilisateur
+---
 
-- **Panneau de composants** : Sélectionnez et ajoutez des dipôles au circuit
-- **Panneau d'outils** : Accédez aux outils d'édition (suppression, propriétés, etc.)
-- **Grille de travail** : Concevez votre circuit en plaçant et connectant des composants
-- **Panneau de graphiques** : Visualisez les résultats de simulation
-- **Panneau d'exemples** : Charger des circuits prédéfinis
+## Getting Started
 
-### Workflow typique
+A typical workflow consists of the following steps:
 
-1. Ajoutez des dipôles et des nœuds à votre circuit
-2. Connectez les composants avec des fils
-3. Configurez les paramètres des composants (valeurs, propriétés)
-4. Lancez une simulation (DC, AC ou transitoire)
-5. Analysez les résultats via les graphiques et les données
+1. **Create a circuit:** Add components from the component panel to the workspace.
+2. **Connect components:** Place nodes and connect the components using wires.
+3. **Configure parameters:** Set component values and other relevant properties.
+4. **Choose a simulation mode:** Select DC, AC or transient analysis.
+5. **Run the simulation:** Let the numerical solver calculate the circuit response.
+6. **Analyze the results:** Explore the generated graphs and numerical data.
+7. **Export your work:** Save the circuit or export simulation results.
 
-## Documentation Complète
-
-- **[Architecture Technique (ARCHITECTURE.md)](ARCHITECTURE.md)** : Conception MVC détaillée, matrices MNA et patterns.
-- **[Guide de Contribution (CONTRIBUTING.md)](CONTRIBUTING.md)** : Guide d'ajout de composants, tests et standards.
+---
 
 ## Architecture
 
-L'application suit le pattern Modèle-Vue-Contrôleur (MVC) strict :
+Nodal follows a modular **Model-View-Controller (MVC)** architecture, separating electrical modeling, application logic, numerical solving and graphical presentation.
 
-- **Modèle** (`model/`) : Physique électrique et graphe topologique agnostiques de Qt (`Component`, `Dipole`, `Circuit`, `Node`, `Wire`).
-- **Solveurs** (`solver/`) : Moteurs d'analyse nodale modifiée MNA (`DCSolver`, `ACSolver`, `TransientSolver`) avec stamping polymorphe.
-- **Contrôleur** (`controller/`) : Orchestration métier, transformations géométriques, flux de fichiers et simulations.
-- **Vue** (`view/`) : Interface PyQt5 modulaire découpée en sous-packages (`view/canvas/`, `view/main_window/`, `view/dialogs/`, `view/components_panel.py`).
-- **Persistance** (`persistence/`) : Sérialisation JSON et exportateurs CSV.
+| Layer | Responsibility |
+|---|---|
+| `model/` | Electrical components, circuit topology, nodes and wires. |
+| `view/` | PyQt5 graphical interface, canvas, dialogs and component panels. |
+| `controller/` | Application logic, user interactions, editing and simulation orchestration. |
+| `solver/` | DC, AC and transient simulation engines based on MNA. |
+| `persistence/` | Circuit serialization, JSON import/export and CSV export. |
+| `config/` | Application configuration and physical constants. |
+| `utils/` | Shared utilities, localization and asset management. |
+| `locales/` | French and English translations. |
+| `tests/` | Unit and integration tests. |
 
-## Structure du projet
+### Design Patterns
 
-```
+Several software design patterns help keep the application modular and maintainable:
+
+- **Model-View-Controller:** Separates the user interface, application logic and electrical model.
+- **Strategy:** Allows different simulation approaches to share a common structure.
+- **Polymorphic Stamping:** Lets components contribute their equations to the MNA system.
+- **Command & Memento:** Supports editing history and Undo/Redo operations.
+- **Observer:** Uses Qt signals and slots to synchronize application components.
+- **Service Layer:** Separates file operations and persistence from the rest of the application.
+
+For a more detailed explanation, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## Project Structure
+
+```text
 Nodal/
-├── main.py                  # Point d'entrée de l'application
-├── requirements.txt         # Dépendances Python
-├── pyproject.toml           # Configuration Pytest & MyPy
-├── AI_AGENT_GUIDE.md        # Guide exhaustif pour IA & développeurs
-├── ARCHITECTURE.md          # Documentation technique détaillée
-├── CONTRIBUTING.md          # Guide pour les contributeurs
-├── README.md                # Présentation générale
-├── config/                  # Configuration & constantes physiques
-├── model/                   # Modèle de données & composants
-├── controller/              # Contrôleurs MVC & services
-├── solver/                  # Moteurs de simulation MNA
-├── persistence/             # Sérialisation JSON & exports
-├── utils/                   # Localisation i18n & gestion d'assets
-├── view/                    # Interface graphique modulaire PyQt5
-│   ├── canvas/              # Canevas graphique (scène, vue, snap, undo)
-│   ├── main_window/         # Fenêtre principale, barres d'outils, menus
-│   ├── dialogs/             # Boîtes de dialogue de paramétrage
-│   └── components_panel.py  # Palette de composants avec cache d'icônes
-├── locales/                 # Fichiers de traduction (fr, en)
-└── tests/                   # Suite de tests unitaires et d'intégration
+├── main.py
+├── requirements.txt
+├── pyproject.toml
+├── ARCHITECTURE.md
+├── CONTRIBUTING.md
+│
+├── config/
+├── model/
+├── controller/
+├── solver/
+├── persistence/
+├── utils/
+├── view/
+│   ├── canvas/
+│   ├── main_window/
+│   ├── dialogs/
+│   └── components_panel.py
+│
+├── assets/
+├── locales/
+└── tests/
 ```
 
-## Développement
+---
 
-### Configuration de l'environnement de développement
+## Development & Testing
 
-1. Installez les dépendances de développement :
+### Development Dependencies
+
+Install the tools used for testing and static type checking:
+
 ```bash
-pip install -r requirements.txt
+pip install pytest pytest-cov mypy
 ```
 
-2. Assurez-vous que la structure du projet est respectée
-3. Avant de committer, vérifiez que les tests passent
-
-### Conventions de code
-
-- Format PEP 8
-- Documentation des fonctions avec docstrings en français
-- Variables et fonctions en français
-- Types hints recommandés
-
-### Ajout de nouveaux composants
-
-Pour ajouter un nouveau dipôle :
-
-1. Définissez-le dans `model/components.py`
-2. Créez l'icône correspondante dans `assets/components/`
-3. Ajoutez les paramètres éditables dans le contrôleur
-4. Implémentez le modèle mathématique dans les solveurs concernés
-
-## Tests
-
-Exécutez les tests avec :
+### Run Tests
 
 ```bash
 python -m pytest tests/
 ```
 
-Les tests couvrent :
-- Modèle de circuit et composants
-- Sérialisation et désérialisation
-- Solveurs de simulation
-- Interface utilisateur
-- Importation/Exportation
+### Run Tests with Coverage
 
-## Licence
+```bash
+python -m pytest tests/ --cov=. --cov-report=term-missing
+```
 
-Ce projet est distribué sous la licence MIT. Consultez le fichier [LICENSE](LICENSE) pour plus de détails.
+The test suite covers several parts of the application, including:
+
+- Circuit models and electrical components.
+- Circuit serialization and deserialization.
+- Simulation engines.
+- User interface components.
+- Import and export operations.
+
+For contribution guidelines and coding conventions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-**Auteurs** : Noa Ottermann & Kaveh Khabir
-**Version** : 1.0.0
+## Documentation
+
+- [Architecture Documentation](ARCHITECTURE.md) — Detailed explanation of the MVC architecture, MNA solver and design patterns.
+- [Contributing Guide](CONTRIBUTING.md) — Development guidelines, testing and instructions for adding new components.
+- [MIT License](LICENSE)
+
+---
+
+## Authors
+
+**Noa Ottermann & Kaveh Khabir**
+
+Developed as a project exploring electrical circuit simulation, numerical methods and desktop application development.
+
+---
+
+<p align="center">
+  <i>Bringing electrical circuit simulation into an interactive environment.</i>
+</p>
