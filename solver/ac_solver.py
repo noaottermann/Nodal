@@ -87,7 +87,7 @@ class ACSolver(BaseSolver):
         # 4. Résolution pour chaque fréquence
         for freq in freq_values:
             omega = 2.0 * math.pi * float(freq)
-            x = np.zeros(total_vars, dtype=np.complex128)
+            x: np.ndarray = np.zeros(total_vars, dtype=np.complex128)
 
             has_dependent = self._has_dependent_non_voltage_control(circuit, voltage_source_indices)
             iterations = self._MAX_ITERATIONS if has_dependent else 1

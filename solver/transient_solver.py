@@ -79,7 +79,7 @@ class TransientSolver(BaseSolver):
         voltage_source_indices = {
             int(getattr(source, "id", i)): num_v_vars + i for i, source in enumerate(voltage_sources)
         }
-        last_solution = np.zeros(total_vars)
+        last_solution: np.ndarray = np.zeros(total_vars)
         for node_id, node in circuit.nodes.items():
             gid = node_groups[node_id]
             if gid == ground_group_id:
@@ -96,7 +96,7 @@ class TransientSolver(BaseSolver):
 
         # 3. Boucle temporelle
         for t in time_values:
-            x = last_solution.copy()
+            x: np.ndarray = last_solution.copy()
             step_diag = {
                 "time": float(t),
                 "converged": True,
