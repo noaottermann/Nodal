@@ -88,7 +88,7 @@ $$
 
 Where:
 
-- $(\mathbf{A}$ is the system matrix assembled from the circuit components.
+- $\mathbf{A}$ is the system matrix assembled from the circuit components.
 - $\mathbf{x}$ contains the unknown node voltages and additional branch currents.
 - $\mathbf{z}$ contains the known current and voltage contributions.
 
