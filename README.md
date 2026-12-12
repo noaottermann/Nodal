@@ -82,15 +82,15 @@ The simulation engine is based on **Modified Nodal Analysis**, a widely used met
 
 The circuit is translated into a system of linear equations:
 
-\[
-\mathbf{A}\mathbf{x}=\mathbf{z}
-\]
+$$
+\mathbf{A}\mathbf{x} = \mathbf{z}
+$$
 
 Where:
 
-- \(\mathbf{A}\) is the system matrix assembled from the circuit components.
-- \(\mathbf{x}\) contains the unknown node voltages and additional branch currents.
-- \(\mathbf{z}\) contains the known current and voltage contributions.
+- $(\mathbf{A}$ is the system matrix assembled from the circuit components.
+- $\mathbf{x}$ contains the unknown node voltages and additional branch currents.
+- $\mathbf{z}$ contains the known current and voltage contributions.
 
 Each component contributes its own equations to the system through a polymorphic stamping mechanism.
 
