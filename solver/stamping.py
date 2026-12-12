@@ -1044,7 +1044,7 @@ def stamp_pulse_voltage_source_dc(component, context: StampingContext) -> None:
     idx_b = context.get_matrix_index(component.node_b)
     v_init = float(getattr(component, "v_initial", 0.0))
 
-    context.stamp_voltage_source(idx_a, idx_b, source_idx, v_init)
+    context.stamp_voltage_source_equation(source_idx, idx_a, idx_b, v_init)
 
 
 def stamp_pulse_voltage_source_ac(component, context: StampingContext) -> None:
@@ -1058,7 +1058,7 @@ def stamp_pulse_voltage_source_ac(component, context: StampingContext) -> None:
     v_init = float(getattr(component, "v_initial", 0.0))
     amplitude = (v_pulsed - v_init) / 2.0
 
-    context.stamp_voltage_source(idx_a, idx_b, source_idx, amplitude)
+    context.stamp_voltage_source_equation(source_idx, idx_a, idx_b, amplitude)
 
 
 def stamp_pulse_voltage_source_transient(component, context: StampingContext, dt: float = 0.0) -> None:
@@ -1070,7 +1070,7 @@ def stamp_pulse_voltage_source_transient(component, context: StampingContext, dt
     idx_b = context.get_matrix_index(component.node_b)
     v_instant = float(component.get_value_at_time(context.time))
 
-    context.stamp_voltage_source(idx_a, idx_b, source_idx, v_instant)
+    context.stamp_voltage_source_equation(source_idx, idx_a, idx_b, v_instant)
 
 
 # ---------------------------------------------------------------------------

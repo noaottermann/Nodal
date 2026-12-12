@@ -38,6 +38,12 @@ from model.components import (
 from solver.dc_solver import DCSolver
 from solver.transient_solver import TransientSolver
 from solver.ac_solver import ACSolver
+from solver.base_solver import StampingContext
+from solver.stamping import (
+    stamp_pulse_voltage_source_ac,
+    stamp_pulse_voltage_source_dc,
+    stamp_pulse_voltage_source_transient,
+)
 from view.component_item import create_component_item
 from view.canvas.canvas_editing import EditingManager
 from view.components_panel import ComponentsPanel
@@ -154,6 +160,33 @@ def test_mosfet_model():
     m_p = MOSFET_PMOS(2, d, g, s)
     assert m_p.mosfet_type == "PMOS"
 
+    m_custom = MOSFET_NMOS(3, d, g, s, name="Custom NMOS", mosfet_type="NMOS")
+    assert m_custom.name == "Custom NMOS"
+    assert m_custom.mosfet_type == "NMOS"
+
+    p_custom = MOSFET_PMOS(
+        4, d, g, s, name="Custom PMOS", mosfet_type="PMOS", v_threshold=-1.5
+    )
+    assert p_custom.name == "Custom PMOS"
+    assert p_custom.mosfet_type == "PMOS"
+    assert p_custom.v_threshold == -1.5
+
+
+def test_component_from_dict_restores_multi_terminal_nodes():
+    circuit = Circuit()
+    drain = circuit.create_node(15, -25)
+    gate = circuit.create_node(-30, 0)
+    source = circuit.create_node(15, 25)
+    component = MOSFET(1, drain, gate, source, v_threshold=1.8)
+
+    restored = MOSFET.from_dict(
+        component.to_dict(),
+        {node.id: node for node in (drain, gate, source)},
+    )
+
+    assert restored.nodes == [drain, gate, source]
+    assert restored.v_threshold == 1.8
+
 
 def test_comparator_model():
     circuit = Circuit()
@@ -187,6 +220,47 @@ def test_pulse_source_model():
     assert pulse.get_value_at_time(0.5e-3) == 5.0
     assert pulse.get_value_at_time(1.5e-3) == 0.0
     assert pulse.get_value_at_time(2.5e-3) == 5.0
+
+
+def test_pulse_source_stamping_uses_voltage_source_equation():
+    circuit = Circuit()
+    a = circuit.create_node(-30, 0)
+    b = circuit.create_node(30, 0)
+    pulse = PulseVoltageSource(
+        1, a, b,
+        v_initial=0.0,
+        v_pulsed=5.0,
+        delay=0.0,
+        rise_time=1e-6,
+        fall_time=1e-6,
+        pulse_width=1e-3,
+        period=2e-3,
+    )
+
+    def make_context(time=0.0):
+        return StampingContext(
+            circuit=circuit,
+            matrix_A=np.zeros((3, 3)),
+            vector_Z=np.zeros(3),
+            node_groups={a.id: 1, b.id: 2},
+            group_to_idx={1: 0, 2: 1},
+            ground_group_id=None,
+            voltage_source_indices={pulse.id: 2},
+            state_vector=np.zeros(3),
+            time=time,
+        )
+
+    cases = (
+        (stamp_pulse_voltage_source_dc, 0.0, 0.0),
+        (stamp_pulse_voltage_source_ac, 0.0, 2.5),
+        (stamp_pulse_voltage_source_transient, 0.5e-3, 5.0),
+    )
+    for stamp, time, voltage in cases:
+        context = make_context(time)
+        stamp(pulse, context)
+        assert context.vector_Z[2] == pytest.approx(voltage)
+        assert context.matrix_A[2, 0] == 1
+        assert context.matrix_A[2, 1] == -1
 
 
 def test_logic_gate_truth_tables():
