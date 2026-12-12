@@ -5,7 +5,7 @@ Classe de base abstraite pour tous les composants électriques (dipôles et mult
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 
 class Component(ABC):
@@ -134,6 +134,7 @@ class Component(ABC):
 
         x, y = data.get("position", (0.0, 0.0))
         rotation = float(data.get("rotation", 0.0))
-        instance = cls(data["id"], *nodes, x=x, y=y, rotation=rotation)
+        component_class = cast(Any, cls)
+        instance = component_class(data["id"], *nodes, x=x, y=y, rotation=rotation)
         instance.set_params(data.get("params", {}))
         return instance

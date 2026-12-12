@@ -1338,12 +1338,17 @@ class MOSFET(Component):
 
 class MOSFET_NMOS(MOSFET):
     def __init__(self, dipole_id: int, *nodes, **kwargs) -> None:
-        super().__init__(dipole_id, *nodes, mosfet_type="NMOS", name="MOSFET_NMOS", **kwargs)
+        kwargs.setdefault("mosfet_type", "NMOS")
+        kwargs.setdefault("name", "MOSFET_NMOS")
+        super().__init__(dipole_id, *nodes, **kwargs)
 
 
 class MOSFET_PMOS(MOSFET):
     def __init__(self, dipole_id: int, *nodes, **kwargs) -> None:
-        super().__init__(dipole_id, *nodes, mosfet_type="PMOS", v_threshold=-2.0, name="MOSFET_PMOS", **kwargs)
+        kwargs.setdefault("mosfet_type", "PMOS")
+        kwargs.setdefault("v_threshold", -2.0)
+        kwargs.setdefault("name", "MOSFET_PMOS")
+        super().__init__(dipole_id, *nodes, **kwargs)
 
 
 class Comparator(Component):
