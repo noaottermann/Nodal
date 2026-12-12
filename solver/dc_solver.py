@@ -71,7 +71,7 @@ class DCSolver(BaseSolver):
         }
 
         # 5. Vecteur d'état initial
-        x = np.zeros(total_vars)
+        x: np.ndarray = np.zeros(total_vars)
         for node_id, node in circuit.nodes.items():
             gid = node_groups[node_id]
             if gid == ground_group_id:
