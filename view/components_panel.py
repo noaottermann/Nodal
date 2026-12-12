@@ -710,7 +710,9 @@ class ComponentsPanel(QWidget):
 
 		if component_cls is Transformer:
 			component = component_cls(1, node_a, node_b, node_c, node_d, 0.0, 0.0)
-		elif component_cls in (OpAmp, Comparator, Transistor, MOSFET, Potentiometer) or (issubclass(component_cls, LogicGate) and component_cls is not LogicGateNOT):
+		elif component_cls is OpAmp:
+			component = component_cls(1, node_a, node_b, node_c, x=0.0, y=0.0)
+		elif component_cls in (Comparator, Transistor, MOSFET, Potentiometer) or (issubclass(component_cls, LogicGate) and component_cls is not LogicGateNOT):
 			component = component_cls(1, node_a, node_b, node_c, 0.0, 0.0)
 		else:
 			component = component_cls(1, node_a, node_b, 0.0, 0.0)
