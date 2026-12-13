@@ -997,6 +997,12 @@ class MainWindow(QMainWindow):
         self._make_action("action_unit_si", None, self.on_set_unit_si)
         self._make_action("action_unit_eng", None, self.on_set_unit_eng)
         self._make_action("action_unit_compact", None, self.on_set_unit_compact)
+        self.unit_mode_group = QActionGroup(self)
+        self.unit_mode_group.setExclusive(True)
+        for key in ("action_unit_si", "action_unit_eng", "action_unit_compact"):
+            self.custom_actions[key].setCheckable(True)
+            self.unit_mode_group.addAction(self.custom_actions[key])
+        self.custom_actions["action_unit_si"].setChecked(True)
 
         self._make_action("action_precision", None, self.on_set_precision)
         self._make_action("action_sci_notation", None, self.on_toggle_sci_notation)
@@ -2739,20 +2745,33 @@ class MainWindow(QMainWindow):
         if hasattr(self, "app_controller") and self.app_controller is not None:
             self.app_controller.not_implemented("Restaurer la session")
 
+    def _set_unit_mode(self, mode: str) -> None:
+        """Applique le mode d'unités et rafraîchit l'affichage."""
+        from utils.units import set_unit_mode
+
+        active = set_unit_mode(mode)
+        action_map = {
+            "si": "action_unit_si",
+            "eng": "action_unit_eng",
+            "compact": "action_unit_compact",
+        }
+        action_key = action_map.get(active)
+        if action_key and action_key in self.custom_actions:
+            self.custom_actions[action_key].setChecked(True)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.update()
+
     def on_set_unit_si(self) -> None:
         """Passe les unites en systeme SI."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Unites SI")
+        self._set_unit_mode("si")
 
     def on_set_unit_eng(self) -> None:
         """Passe les unites au systeme d'ingenierie."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Unites ingenierie")
+        self._set_unit_mode("eng")
 
     def on_set_unit_compact(self) -> None:
         """Passe les unites en mode compact."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Unites compactes")
+        self._set_unit_mode("compact")
 
     def on_set_precision(self) -> None:
         """Ouvre le reglage de precision."""

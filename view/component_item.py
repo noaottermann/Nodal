@@ -5,6 +5,7 @@ from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QGraphicsItem, QStyle
 
 from utils.translator import Translator
+from utils.units import format_value
 
 from model.components import (
     Ammeter,
@@ -270,6 +271,8 @@ class ComponentItem(QGraphicsItem):
         scene = self.scene()
         if scene is None or not getattr(scene, "show_voltage_arrows", False):
             return
+        if isinstance(self, GroundItem):
+            return
         if isinstance(self, (VoltmeterItem, AmmeterItem)) and not getattr(scene, "show_instrument_voltage_arrows", False):
             return
         voltage = float(getattr(self.component, "voltage", 0.0))
@@ -295,7 +298,7 @@ class ComponentItem(QGraphicsItem):
         )
         font = QFont("Arial", 7)
         painter.setFont(font)
-        text = f"{voltage:.3g} V"
+        text = format_value(voltage, "V", precision=3)
         text_rect = QRectF(-30, arrow_offset - 12, 60, 10)
         painter.drawText(text_rect, Qt.AlignCenter, text)
         painter.restore()
@@ -340,7 +343,7 @@ class ResistorItem(ComponentItem):
     def get_value_text(self) -> str:
         """Retourne la valeur de resistance a afficher."""
         if hasattr(self.component, "resistance"):
-            return f"{self.component.resistance} Ohm"
+            return format_value(float(self.component.resistance), "Ω")
         return ""
 
 class VoltageSourceItem(ComponentItem):
@@ -1088,10 +1091,7 @@ class VoltmeterItem(ComponentItem):
 
         if self._should_show_readout():
             v = float(getattr(self.component, "voltage", 0.0))
-            if abs(v) < 1e-3 and abs(v) > 0:
-                txt = f"{v * 1e3:.2g} mV"
-            else:
-                txt = f"{v:.3g} V"
+            txt = format_value(v, "V", precision=3)
             painter.setPen(QColor("#181818"))
             painter.setFont(QFont("Arial", 8, QFont.Normal))
             painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)
@@ -1142,12 +1142,7 @@ class AmmeterItem(ComponentItem):
 
         if self._should_show_readout():
             i = float(getattr(self.component, "current", 0.0))
-            if abs(i) < 1e-3 and abs(i) > 0:
-                txt = f"{i * 1e6:.3g} µA"
-            elif abs(i) < 1.0 and abs(i) > 0:
-                txt = f"{i * 1e3:.3g} mA"
-            else:
-                txt = f"{i:.3g} A"
+            txt = format_value(i, "A", precision=3)
             painter.setPen(QColor("#181818"))
             painter.setFont(QFont("Arial", 8, QFont.Normal))
             painter.drawText(QRectF(-30.0, 18.0, 60.0, 14.0), Qt.AlignCenter, txt)

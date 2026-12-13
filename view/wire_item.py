@@ -1,6 +1,7 @@
 from PyQt5.QtCore import QLineF, QPointF, QRectF, Qt
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PyQt5.QtWidgets import QGraphicsItem, QGraphicsLineItem
+from utils.units import format_value
 from typing import Optional
 
 class WireItem(QGraphicsLineItem):
@@ -101,7 +102,7 @@ class WireItem(QGraphicsLineItem):
 
         font = QFont("Arial", 7)
         painter.setFont(font)
-        label = f"{abs(current_value):.3g} A"
+        label = format_value(abs(current_value), "A", precision=3)
         offset = 8.0
         text_x = mid_x - uy * offset
         text_y = mid_y + ux * offset
