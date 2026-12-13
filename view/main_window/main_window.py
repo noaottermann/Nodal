@@ -103,7 +103,17 @@ class MainWindow(QMainWindow):
         self._configure_window_geometry()
         self._set_window_logo()
         self.include_simulation_in_export = False
+        self.include_grid_in_export = True
         self._allow_unbounded_dialogs = False
+        self._autosave_enabled = False
+        self._autosave_interval_minutes = 5
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.timeout.connect(self._perform_autosave)
+        self._cross_cursor_enabled = False
+        self._animations_enabled = True
+        self._allow_overlap = False
+        self._editing_locked = False
+        self._conventional_current = True
         self._realtime_paused = False
         self._realtime_speed_multiplier = 1.0
         self._realtime_speed_accumulator = 0.0
@@ -990,6 +1000,8 @@ class MainWindow(QMainWindow):
         """Cree les actions du menu Options."""
         self._make_action("action_auto_save_int", None, self.on_set_autosave_interval)
         self._make_action("action_toggle_auto_save", None, self.on_toggle_autosave)
+        self.custom_actions["action_toggle_auto_save"].setCheckable(True)
+        self.custom_actions["action_toggle_auto_save"].setChecked(self._autosave_enabled)
         self._make_action("action_lang_fr", None, self.set_lang_fr)
         self._make_action("action_lang_en", None, self.set_lang_en)
         self._make_action("action_restore_session", None, self.on_restore_session)
@@ -1006,14 +1018,30 @@ class MainWindow(QMainWindow):
 
         self._make_action("action_precision", None, self.on_set_precision)
         self._make_action("action_sci_notation", None, self.on_toggle_sci_notation)
+        self.custom_actions["action_sci_notation"].setCheckable(True)
+        self.custom_actions["action_sci_notation"].setChecked(False)
         self._make_action("action_cross_cursor", None, self.on_toggle_cross_cursor)
+        self.custom_actions["action_cross_cursor"].setCheckable(True)
+        self.custom_actions["action_cross_cursor"].setChecked(self._cross_cursor_enabled)
         self._make_action("action_dialog_limits", None, self.on_toggle_dialog_limits)
+        self.custom_actions["action_dialog_limits"].setCheckable(True)
+        self.custom_actions["action_dialog_limits"].setChecked(self._allow_unbounded_dialogs)
         self._make_action("action_enable_anim", None, self.on_toggle_animations)
+        self.custom_actions["action_enable_anim"].setCheckable(True)
+        self.custom_actions["action_enable_anim"].setChecked(self._animations_enabled)
         self._make_action("action_allow_overlap", None, self.on_toggle_overlap)
+        self.custom_actions["action_allow_overlap"].setCheckable(True)
+        self.custom_actions["action_allow_overlap"].setChecked(self._allow_overlap)
         self._make_action("action_disable_editing", None, self.on_toggle_editing)
+        self.custom_actions["action_disable_editing"].setCheckable(True)
+        self.custom_actions["action_disable_editing"].setChecked(self._editing_locked)
         self._make_action("action_conv_current", None, self.on_toggle_conv_current)
+        self.custom_actions["action_conv_current"].setCheckable(True)
+        self.custom_actions["action_conv_current"].setChecked(self._conventional_current)
 
         self._make_action("action_grid_export", None, self.on_toggle_grid_export)
+        self.custom_actions["action_grid_export"].setCheckable(True)
+        self.custom_actions["action_grid_export"].setChecked(self.include_grid_in_export)
         self._make_action("action_sim_export", None, self.on_toggle_sim_export)
         self.custom_actions["action_sim_export"].setCheckable(True)
         self.custom_actions["action_sim_export"].setChecked(self.include_simulation_in_export)
@@ -2715,15 +2743,55 @@ class MainWindow(QMainWindow):
 
     # Actions d'options
 
+    def _get_autosave_path(self) -> str:
+        """Retourne le chemin du fichier de sauvegarde automatique de session."""
+        return os.path.join(os.path.expanduser("~"), ".nodal_autosave.json")
+
+    def _perform_autosave(self) -> None:
+        """Sauvegarde automatiquement le circuit courant."""
+        if not hasattr(self, "circuit") or self.circuit is None:
+            return
+        try:
+            from persistence.serializer import save_circuit_to_file
+
+            save_circuit_to_file(self.circuit, self._get_autosave_path())
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status("Sauvegarde automatique effectuée")
+        except Exception:
+            pass
+
     def on_set_autosave_interval(self) -> None:
         """Ouvre le reglage de l'intervalle de sauvegarde."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Intervalle de sauvegarde")
+        val, ok = QInputDialog.getInt(
+            self,
+            "Intervalle de sauvegarde",
+            "Intervalle (minutes) :",
+            self._autosave_interval_minutes,
+            1,
+            60,
+            1,
+        )
+        if ok:
+            self._autosave_interval_minutes = val
+            if self._autosave_enabled:
+                self._autosave_timer.start(self._autosave_interval_minutes * 60_000)
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status(f"Intervalle de sauvegarde : {val} min")
 
     def on_toggle_autosave(self) -> None:
         """Active ou desactive la sauvegarde automatique."""
+        self._autosave_enabled = not self._autosave_enabled
+        action = self.custom_actions.get("action_toggle_auto_save")
+        if action is not None:
+            action.setChecked(self._autosave_enabled)
+        if self._autosave_enabled:
+            self._autosave_timer.start(self._autosave_interval_minutes * 60_000)
+            status = f"Sauvegarde automatique activée ({self._autosave_interval_minutes} min)"
+        else:
+            self._autosave_timer.stop()
+            status = "Sauvegarde automatique désactivée"
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Sauvegarde automatique")
+            self.app_controller.set_status(status)
 
     def on_set_language(self, lang: str) -> None:
         """Change la langue via un code explicite."""
@@ -2742,8 +2810,24 @@ class MainWindow(QMainWindow):
 
     def on_restore_session(self) -> None:
         """Restaure la session precedente."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Restaurer la session")
+        autosave_path = self._get_autosave_path()
+        if not os.path.exists(autosave_path):
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status("Aucune session sauvegardée trouvée")
+            return
+        try:
+            from persistence.serializer import load_circuit_from_file
+
+            load_circuit_from_file(self.circuit, autosave_path)
+            if hasattr(self, "scene") and self.scene is not None and hasattr(self.scene, "rebuild_from_circuit"):
+                self.scene.rebuild_from_circuit()
+            elif hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status("Session restaurée")
+        except Exception as exc:
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.show_error("Erreur de restauration", str(exc))
 
     def _set_unit_mode(self, mode: str) -> None:
         """Applique le mode d'unités et rafraîchit l'affichage."""
@@ -2775,23 +2859,57 @@ class MainWindow(QMainWindow):
 
     def on_set_precision(self) -> None:
         """Ouvre le reglage de precision."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Precision")
+        from utils.units import get_precision, set_precision
+
+        current = get_precision()
+        val, ok = QInputDialog.getInt(
+            self,
+            "Précision d'affichage",
+            "Nombre de chiffres significatifs :",
+            current,
+            1,
+            10,
+            1,
+        )
+        if ok:
+            set_precision(val)
+            if hasattr(self, "scene") and self.scene is not None:
+                self.scene.update()
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status(f"Précision : {val} chiffres")
 
     def on_toggle_sci_notation(self) -> None:
         """Bascule la notation scientifique."""
+        from utils.units import get_scientific_notation, set_scientific_notation
+
+        enabled = set_scientific_notation(not get_scientific_notation())
+        action = self.custom_actions.get("action_sci_notation")
+        if action is not None:
+            action.setChecked(enabled)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.update()
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Notation scientifique")
+            status = "Notation scientifique activée" if enabled else "Notation scientifique désactivée"
+            self.app_controller.set_status(status)
 
     def on_toggle_cross_cursor(self) -> None:
         """Bascule le curseur en croix."""
+        self._cross_cursor_enabled = not self._cross_cursor_enabled
+        action = self.custom_actions.get("action_cross_cursor")
+        if action is not None:
+            action.setChecked(self._cross_cursor_enabled)
+        if hasattr(self, "view") and self.view is not None:
+            self.view.setCursor(Qt.CrossCursor if self._cross_cursor_enabled else Qt.ArrowCursor)
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Curseur en croix")
+            status = "Curseur en croix activé" if self._cross_cursor_enabled else "Curseur normal activé"
+            self.app_controller.set_status(status)
 
     def on_toggle_dialog_limits(self) -> None:
         """Autorise ou limite les bornes des dialogues."""
         self._allow_unbounded_dialogs = not self._allow_unbounded_dialogs
-        self._update_dialog_limits_label()
+        action = self.custom_actions.get("action_dialog_limits")
+        if action is not None:
+            action.setChecked(self._allow_unbounded_dialogs)
         if self.app_controller is not None:
             status_key = "action_dialog_limits_relaxed" if self._allow_unbounded_dialogs else "action_dialog_limits_strict"
             self.app_controller.set_status(Translator.tr(status_key))
@@ -2810,28 +2928,65 @@ class MainWindow(QMainWindow):
 
     def on_toggle_animations(self) -> None:
         """Bascule les animations."""
+        self._animations_enabled = not self._animations_enabled
+        action = self.custom_actions.get("action_enable_anim")
+        if action is not None:
+            action.setChecked(self._animations_enabled)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.animations_enabled = self._animations_enabled
+            self.scene.update()
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Animations")
+            status = "Animations activées" if self._animations_enabled else "Animations désactivées"
+            self.app_controller.set_status(status)
 
     def on_toggle_overlap(self) -> None:
         """Bascule l'autorisation de chevauchement."""
+        self._allow_overlap = not self._allow_overlap
+        action = self.custom_actions.get("action_allow_overlap")
+        if action is not None:
+            action.setChecked(self._allow_overlap)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.allow_overlap = self._allow_overlap
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Chevauchement")
+            status = "Chevauchement autorisé" if self._allow_overlap else "Chevauchement interdit"
+            self.app_controller.set_status(status)
 
     def on_toggle_editing(self) -> None:
         """Bascule le verrouillage de l'edition."""
+        self._editing_locked = not self._editing_locked
+        action = self.custom_actions.get("action_disable_editing")
+        if action is not None:
+            action.setChecked(self._editing_locked)
+        if hasattr(self, "view") and self.view is not None:
+            self.view.setInteractive(not self._editing_locked)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.editing_locked = self._editing_locked
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Verrouillage edition")
+            status = "Édition verrouillée" if self._editing_locked else "Édition déverrouillée"
+            self.app_controller.set_status(status)
 
     def on_toggle_conv_current(self) -> None:
         """Change la convention du sens du courant."""
+        self._conventional_current = not self._conventional_current
+        action = self.custom_actions.get("action_conv_current")
+        if action is not None:
+            action.setChecked(self._conventional_current)
+        if hasattr(self, "scene") and self.scene is not None:
+            self.scene.conventional_current = self._conventional_current
+            self.scene.update()
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Sens du courant")
+            status = "Courant conventionnel (+ vers -)" if self._conventional_current else "Courant réel (- vers +)"
+            self.app_controller.set_status(status)
 
     def on_toggle_grid_export(self) -> None:
         """Bascule l'inclusion de la grille a l'export."""
+        self.include_grid_in_export = not self.include_grid_in_export
+        action = self.custom_actions.get("action_grid_export")
+        if action is not None:
+            action.setChecked(self.include_grid_in_export)
         if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Export grille")
+            status = "Grille incluse à l'export" if self.include_grid_in_export else "Grille exclue de l'export"
+            self.app_controller.set_status(status)
 
     def on_toggle_sim_export(self) -> None:
         """Bascule l'inclusion des donnees de simulation a l'export."""
@@ -2917,34 +3072,80 @@ class MainWindow(QMainWindow):
                 self.app_controller.set_status(f"Échelle d'export : {val}x")
 
     def on_show_keybinds(self) -> None:
-        """Affiche la liste des raccourcis."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Raccourcis")
+        """Ouvre une fenêtre permettant de modifier les raccourcis clavier."""
+        from PyQt5.QtGui import QKeySequence
+        from PyQt5.QtWidgets import (
+            QDialog,
+            QDialogButtonBox,
+            QFormLayout,
+            QKeySequenceEdit,
+            QScrollArea,
+            QVBoxLayout,
+            QWidget,
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Raccourcis clavier")
+        dialog.resize(460, 520)
+
+        main_layout = QVBoxLayout(dialog)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        container = QWidget()
+        form = QFormLayout(container)
+
+        editors: list[tuple[QAction, QKeySequenceEdit]] = []
+        for action in self.custom_actions.values():
+            label = action.text().replace("&", "").strip()
+            if not label:
+                continue
+            editor = QKeySequenceEdit(action.shortcut(), container)
+            form.addRow(label, editor)
+            editors.append((action, editor))
+
+        scroll.setWidget(container)
+        main_layout.addWidget(scroll)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        main_layout.addWidget(buttons)
+
+        if dialog.exec_() == QDialog.Accepted:
+            for action, editor in editors:
+                action.setShortcut(QKeySequence(editor.keySequence()))
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status("Raccourcis clavier mis à jour")
+
+    def _set_scene_color(self, attr_name: str, label: str) -> None:
+        """Ouvre un sélecteur de couleur et applique la couleur à la scène."""
+        color = self.pick_color()
+        if color is not None:
+            if hasattr(self, "scene") and self.scene is not None:
+                setattr(self.scene, attr_name, color)
+                self.scene.update()
+            if hasattr(self, "app_controller") and self.app_controller is not None:
+                self.app_controller.set_status(f"{label} : {color.name()}")
 
     def on_set_color_positive(self) -> None:
         """Change la couleur des valeurs positives."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Couleur positif")
+        self._set_scene_color("color_positive", "Couleur positif")
 
     def on_set_color_negative(self) -> None:
         """Change la couleur des valeurs negatives."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Couleur negatif")
+        self._set_scene_color("color_negative", "Couleur négatif")
 
     def on_set_color_neutral(self) -> None:
         """Change la couleur des valeurs neutres."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Couleur neutre")
+        self._set_scene_color("color_neutral", "Couleur neutre")
 
     def on_set_color_selected(self) -> None:
         """Change la couleur de selection."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Couleur selection")
+        self._set_scene_color("color_selected", "Couleur sélection")
 
     def on_set_color_current(self) -> None:
         """Change la couleur du courant."""
-        if hasattr(self, "app_controller") and self.app_controller is not None:
-            self.app_controller.not_implemented("Couleur courant")
+        self._set_scene_color("color_current", "Couleur courant")
 
     def delete_selected_items(self) -> None:
         """Demande a la scene de supprimer ce qui est selectionne."""

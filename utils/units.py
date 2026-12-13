@@ -42,6 +42,32 @@ SI_PREFIXES: tuple[tuple[int, str], ...] = (
 )
 
 _current_unit_mode: str = DEFAULT_UNIT_MODE
+_current_precision: int = 4
+_scientific_notation: bool = False
+
+
+def get_precision() -> int:
+    """Retourne la précision d'affichage des valeurs numériques."""
+    return _current_precision
+
+
+def set_precision(precision: int) -> int:
+    """Définit la précision d'affichage (entre 1 et 10) et la retourne."""
+    global _current_precision
+    _current_precision = max(1, min(10, int(precision)))
+    return _current_precision
+
+
+def get_scientific_notation() -> bool:
+    """Indique si la notation scientifique forcée est activée."""
+    return _scientific_notation
+
+
+def set_scientific_notation(enabled: bool) -> bool:
+    """Active ou désactive la notation scientifique forcée."""
+    global _scientific_notation
+    _scientific_notation = bool(enabled)
+    return _scientific_notation
 
 
 def get_unit_mode() -> str:
@@ -59,10 +85,14 @@ def set_unit_mode(mode: str) -> str:
     return _current_unit_mode
 
 
-def _format_number(val: float, precision: int = 4) -> str:
+def _format_number(val: float, precision: Optional[int] = None) -> str:
     """Formate un nombre flottant proprement sans zéros inutiles."""
+    if precision is None:
+        precision = _current_precision
     if val == 0.0:
         return "0"
+    if _scientific_notation:
+        return f"{val:.{max(0, precision - 1)}e}"
     formatted = f"{val:.{precision}g}"
     if "e" not in formatted and "E" not in formatted and "." in formatted:
         formatted = formatted.rstrip("0").rstrip(".")
@@ -101,12 +131,14 @@ def format_value(
     value: float,
     unit: str = "",
     mode: Optional[str] = None,
-    precision: int = 4,
+    precision: Optional[int] = None,
 ) -> str:
     """Formate une valeur numérique avec son unité selon le mode actif."""
     active_mode = _current_unit_mode if mode is None else mode
     if active_mode not in VALID_UNIT_MODES:
         active_mode = DEFAULT_UNIT_MODE
+
+    eff_precision = _current_precision if precision is None else precision
 
     if not math.isfinite(value):
         return f"{value} {unit}".strip()
@@ -116,19 +148,21 @@ def format_value(
         value = 0.0
 
     if active_mode == UNIT_MODE_SI:
-        # En mode SI, on évite la notation scientifique pour les valeurs courantes
+        # En mode SI, on respecte la notation scientifique si activee
         if value == 0.0:
             num_str = "0"
+        elif _scientific_notation:
+            num_str = _format_number(value, precision=eff_precision)
         elif 1e-6 <= abs(value) < 1e9:
-            num_str = f"{value:.{precision + 4}f}".rstrip("0").rstrip(".")
+            num_str = f"{value:.{eff_precision}f}".rstrip("0").rstrip(".")
             if num_str == "-0":
                 num_str = "0"
         else:
-            num_str = _format_number(value, precision=precision)
+            num_str = _format_number(value, precision=eff_precision)
         return f"{num_str} {unit}".strip() if unit else num_str
 
     scaled, prefix = _find_eng_prefix(value)
-    num_str = _format_number(scaled, precision=precision)
+    num_str = _format_number(scaled, precision=eff_precision)
 
     if active_mode == UNIT_MODE_ENG:
         suffix = f"{prefix}{unit}"
